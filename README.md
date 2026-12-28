@@ -9,7 +9,7 @@ ProcLens AI ingests enterprise event logs (CSV / XES), discovers real business p
 ## Project Roadmap
 
 - [x] **Phase 1:** Project Architecture, Enterprise Loan Approval Event-Log Generator, Relational DB Schema & SQL KPI Engine
-- [ ] **Phase 2:** Process Mining Engine (Process Discovery, Bottlenecks, Conformance Checking & Financial Impact)
+- [x] **Phase 2:** Process Mining Engine (Process Discovery DFG, Bottlenecks p90, Variants, Conformance Checking, Financial ROI & IEEE XES Parser)
 - [ ] **Phase 3:** Machine Learning SLA Breach Risk Predictor
 - [ ] **Phase 4:** Bilingual AI Analyst Copilot (EN/SQ) with Safe NL-to-SQL Guardrails & Automated Eval Suite
 - [ ] **Phase 5:** FastAPI REST Backend & Interactive Web Dashboard
@@ -17,12 +17,15 @@ ProcLens AI ingests enterprise event logs (CSV / XES), discovers real business p
 
 ---
 
-## Quick Start (Phase 1)
+## Quick Start
 
 ```powershell
-# Run the Phase 1 end-to-end pipeline (Generate -> Ingest -> SQL KPI Report)
+# Phase 1: Generate Loan Approval Event Log -> Ingest SQLite DB -> SQL KPI Report
 python scripts/run_phase1_demo.py
 
-# Run automated tests
+# Phase 2: Process Mining Engine (DFG, Bottlenecks, Conformance, Financial ROI & Mermaid Map)
+python scripts/run_phase2_demo.py
+
+# Run all automated tests (Phase 1 + Phase 2)
 python -m unittest discover -s tests -v
 ```
