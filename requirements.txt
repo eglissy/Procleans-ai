@@ -7,6 +7,10 @@ pydantic>=2.7.0
 scikit-learn>=1.5.0
 joblib>=1.4.0
 
+# AI Copilot & AST SQL Security Guardrails (Phase 4)
+sqlglot>=25.0.0
+requests>=2.31.0
+
 # API (Phase 5)
 fastapi>=0.115.0
 uvicorn>=0.30.0
