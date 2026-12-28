@@ -14,10 +14,11 @@ build/
 .env
 .env.local
 
-# Generated local databases & temporary data
+# Generated local databases, model binaries & temporary data
 data/processed/*.db
 data/processed/*.db-journal
 data/raw/*.csv
+models/*.joblib
 
 # IDE
 .vscode/

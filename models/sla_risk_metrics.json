@@ -1,0 +1,81 @@
+{
+  "champion_model": "RandomForest",
+  "model_artifact_path": "C:\\Users\\User\\.gemini\\antigravity\\scratch\\proclens-ai\\models\\sla_risk_model.joblib",
+  "total_training_snapshots": 1762,
+  "total_test_snapshots": 590,
+  "unique_train_cases": 562,
+  "unique_test_cases": 188,
+  "positive_class_rate_pct": 27.1,
+  "benchmarks": [
+    {
+      "model_name": "RandomForest",
+      "roc_auc": 0.8783,
+      "pr_auc": 0.7441,
+      "precision": 0.6082,
+      "recall": 0.7712,
+      "f1_score": 0.6801,
+      "true_positives": 118,
+      "false_positives": 76,
+      "true_negatives": 361,
+      "false_negatives": 35
+    },
+    {
+      "model_name": "GradientBoosting",
+      "roc_auc": 0.8705,
+      "pr_auc": 0.7404,
+      "precision": 0.6978,
+      "recall": 0.634,
+      "f1_score": 0.6644,
+      "true_positives": 97,
+      "false_positives": 42,
+      "true_negatives": 395,
+      "false_negatives": 56
+    },
+    {
+      "model_name": "LogisticRegression",
+      "roc_auc": 0.8568,
+      "pr_auc": 0.7352,
+      "precision": 0.5423,
+      "recall": 0.7124,
+      "f1_score": 0.6158,
+      "true_positives": 109,
+      "false_positives": 92,
+      "true_negatives": 345,
+      "false_negatives": 44
+    }
+  ],
+  "top_features": [
+    {
+      "feature": "elapsed_to_sla_ratio",
+      "importance": 0.1334
+    },
+    {
+      "feature": "loan_amount_eur",
+      "importance": 0.1265
+    },
+    {
+      "feature": "max_wait_so_far_hours",
+      "importance": 0.0839
+    },
+    {
+      "feature": "has_rework_so_far",
+      "importance": 0.0817
+    },
+    {
+      "feature": "elapsed_hours",
+      "importance": 0.0807
+    },
+    {
+      "feature": "loan_type_Auto",
+      "importance": 0.0791
+    },
+    {
+      "feature": "rework_events_so_far",
+      "importance": 0.0686
+    },
+    {
+      "feature": "events_so_far",
+      "importance": 0.053
+    }
+  ]
+}
