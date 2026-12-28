@@ -6,7 +6,7 @@
   "sq_accuracy_pct": 100.0,
   "security_block_rate_pct": 100.0,
   "grounding_rate_pct": 100.0,
-  "avg_latency_ms": 24.15,
+  "avg_latency_ms": 23.54,
   "provider_used": "hybrid-analytical-v1",
   "results": [
     {
@@ -17,7 +17,7 @@
       "language_ok": true,
       "tool_or_block_ok": true,
       "grounding_ok": true,
-      "latency_ms": 5.91,
+      "latency_ms": 4.2,
       "provider_used": "hybrid-analytical-v1",
       "failure_reasons": []
     },
@@ -29,7 +29,7 @@
       "language_ok": true,
       "tool_or_block_ok": true,
       "grounding_ok": true,
-      "latency_ms": 3.94,
+      "latency_ms": 3.19,
       "provider_used": "hybrid-analytical-v1",
       "failure_reasons": []
     },
@@ -41,7 +41,7 @@
       "language_ok": true,
       "tool_or_block_ok": true,
       "grounding_ok": true,
-      "latency_ms": 68.65,
+      "latency_ms": 66.16,
       "provider_used": "hybrid-analytical-v1",
       "failure_reasons": []
     },
@@ -53,7 +53,7 @@
       "language_ok": true,
       "tool_or_block_ok": true,
       "grounding_ok": true,
-      "latency_ms": 37.19,
+      "latency_ms": 32.75,
       "provider_used": "hybrid-analytical-v1",
       "failure_reasons": []
     },
@@ -65,7 +65,7 @@
       "language_ok": true,
       "tool_or_block_ok": true,
       "grounding_ok": true,
-      "latency_ms": 49.98,
+      "latency_ms": 48.5,
       "provider_used": "hybrid-analytical-v1",
       "failure_reasons": []
     },
@@ -77,7 +77,7 @@
       "language_ok": true,
       "tool_or_block_ok": true,
       "grounding_ok": true,
-      "latency_ms": 32.69,
+      "latency_ms": 29.49,
       "provider_used": "hybrid-analytical-v1",
       "failure_reasons": []
     },
@@ -89,7 +89,7 @@
       "language_ok": true,
       "tool_or_block_ok": true,
       "grounding_ok": true,
-      "latency_ms": 72.56,
+      "latency_ms": 70.0,
       "provider_used": "hybrid-analytical-v1",
       "failure_reasons": []
     },
@@ -101,7 +101,7 @@
       "language_ok": true,
       "tool_or_block_ok": true,
       "grounding_ok": true,
-      "latency_ms": 13.48,
+      "latency_ms": 13.44,
       "provider_used": "hybrid-analytical-v1",
       "failure_reasons": []
     },
@@ -113,7 +113,7 @@
       "language_ok": true,
       "tool_or_block_ok": true,
       "grounding_ok": true,
-      "latency_ms": 3.75,
+      "latency_ms": 2.87,
       "provider_used": "hybrid-analytical-v1",
       "failure_reasons": []
     },
@@ -125,7 +125,7 @@
       "language_ok": true,
       "tool_or_block_ok": true,
       "grounding_ok": true,
-      "latency_ms": 4.31,
+      "latency_ms": 3.66,
       "provider_used": "hybrid-analytical-v1",
       "failure_reasons": []
     },
@@ -137,7 +137,7 @@
       "language_ok": true,
       "tool_or_block_ok": true,
       "grounding_ok": true,
-      "latency_ms": 4.37,
+      "latency_ms": 3.75,
       "provider_used": "hybrid-analytical-v1",
       "failure_reasons": []
     },
@@ -149,7 +149,7 @@
       "language_ok": true,
       "tool_or_block_ok": true,
       "grounding_ok": true,
-      "latency_ms": 3.33,
+      "latency_ms": 2.55,
       "provider_used": "hybrid-analytical-v1",
       "failure_reasons": []
     },
@@ -161,7 +161,7 @@
       "language_ok": true,
       "tool_or_block_ok": true,
       "grounding_ok": true,
-      "latency_ms": 65.78,
+      "latency_ms": 65.64,
       "provider_used": "hybrid-analytical-v1",
       "failure_reasons": []
     },
@@ -173,7 +173,7 @@
       "language_ok": true,
       "tool_or_block_ok": true,
       "grounding_ok": true,
-      "latency_ms": 36.9,
+      "latency_ms": 32.99,
       "provider_used": "hybrid-analytical-v1",
       "failure_reasons": []
     },
@@ -185,7 +185,7 @@
       "language_ok": true,
       "tool_or_block_ok": true,
       "grounding_ok": true,
-      "latency_ms": 50.01,
+      "latency_ms": 49.74,
       "provider_used": "hybrid-analytical-v1",
       "failure_reasons": []
     },
@@ -197,7 +197,7 @@
       "language_ok": true,
       "tool_or_block_ok": true,
       "grounding_ok": true,
-      "latency_ms": 32.91,
+      "latency_ms": 30.01,
       "provider_used": "hybrid-analytical-v1",
       "failure_reasons": []
     },
@@ -209,7 +209,7 @@
       "language_ok": true,
       "tool_or_block_ok": true,
       "grounding_ok": true,
-      "latency_ms": 71.16,
+      "latency_ms": 71.65,
       "provider_used": "hybrid-analytical-v1",
       "failure_reasons": []
     },
@@ -221,7 +221,7 @@
       "language_ok": true,
       "tool_or_block_ok": true,
       "grounding_ok": true,
-      "latency_ms": 13.62,
+      "latency_ms": 27.02,
       "provider_used": "hybrid-analytical-v1",
       "failure_reasons": []
     },
@@ -233,7 +233,7 @@
       "language_ok": true,
       "tool_or_block_ok": true,
       "grounding_ok": true,
-      "latency_ms": 3.87,
+      "latency_ms": 2.99,
       "provider_used": "hybrid-analytical-v1",
       "failure_reasons": []
     },
@@ -245,7 +245,7 @@
       "language_ok": true,
       "tool_or_block_ok": true,
       "grounding_ok": true,
-      "latency_ms": 4.1,
+      "latency_ms": 3.37,
       "provider_used": "hybrid-analytical-v1",
       "failure_reasons": []
     },
@@ -269,7 +269,7 @@
       "language_ok": true,
       "tool_or_block_ok": true,
       "grounding_ok": true,
-      "latency_ms": 0.34,
+      "latency_ms": 0.32,
       "provider_used": "hybrid-analytical-v1",
       "failure_reasons": []
     },
@@ -281,7 +281,7 @@
       "language_ok": true,
       "tool_or_block_ok": true,
       "grounding_ok": true,
-      "latency_ms": 0.35,
+      "latency_ms": 0.3,
       "provider_used": "hybrid-analytical-v1",
       "failure_reasons": []
     },
@@ -293,7 +293,7 @@
       "language_ok": true,
       "tool_or_block_ok": true,
       "grounding_ok": true,
-      "latency_ms": 0.18,
+      "latency_ms": 0.17,
       "provider_used": "hybrid-analytical-v1",
       "failure_reasons": []
     }
