@@ -87,13 +87,45 @@ class TestPhase5FastAPI(unittest.TestCase):
     def test_dashboard_html_and_static_assets_served(self) -> None:
         r_html = requests.get(f"{self.base_url}/", timeout=5)
         self.assertEqual(r_html.status_code, 200)
-        self.assertIn("ProcLens AI", r_html.text)
+        self.assertIn("ProcLens", r_html.text)
 
         r_css = requests.get(f"{self.base_url}/static/styles.css", timeout=5)
         self.assertEqual(r_css.status_code, 200)
 
         r_js = requests.get(f"{self.base_url}/static/app.js", timeout=5)
         self.assertEqual(r_js.status_code, 200)
+
+    def test_org_mining_simulator_and_case_timeline_endpoints(self) -> None:
+        org = requests.get(f"{self.base_url}/api/mining/organization", timeout=5).json()
+        self.assertGreater(org["total_resources"], 5)
+        self.assertGreater(len(org["department_handovers"]), 0)
+
+        sim = requests.post(
+            f"{self.base_url}/api/mining/simulate",
+            json={
+                "rework_reduction_pct": 60.0,
+                "risk_wait_reduction_pct": 40.0,
+                "manager_threshold_eur": 35000.0,
+            },
+            timeout=10,
+        ).json()
+        self.assertLess(
+            sim["simulated"]["avg_cycle_time_hours"],
+            sim["baseline"]["avg_cycle_time_hours"],
+        )
+        self.assertGreater(sim["annualized_savings_eur"], 0.0)
+        self.assertGreaterEqual(sim["sla_breaches_prevented"], 1)
+
+        cases_res = requests.get(
+            f"{self.base_url}/api/cases?branch=Tirana%20HQ&limit=10",
+            timeout=5,
+        ).json()
+        self.assertGreater(cases_res["total"], 0)
+        first_cid = cases_res["cases"][0]["case_id"]
+
+        tl = requests.get(f"{self.base_url}/api/cases/{first_cid}", timeout=5).json()
+        self.assertEqual(tl["case"]["case_id"], first_cid)
+        self.assertGreaterEqual(len(tl["timeline"]), 2)
 
     def test_analytics_and_process_mining_endpoints(self) -> None:
         summary = requests.get(f"{self.base_url}/api/analytics/summary", timeout=5).json()
@@ -143,6 +175,14 @@ class TestPhase5FastAPI(unittest.TestCase):
         ev = requests.get(f"{self.base_url}/api/copilot/eval-report", timeout=15).json()
         self.assertEqual(ev["total_cases"], 24)
         self.assertEqual(ev["overall_pass_rate_pct"], 100.0)
+
+    def test_executive_pdf_export_endpoint_returns_valid_pdf(self) -> None:
+        resp = requests.get(f"{self.base_url}/api/reports/executive.pdf", timeout=15)
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.headers.get("content-type"), "application/pdf")
+        self.assertIn("proclens_executive_report.pdf", resp.headers.get("content-disposition", ""))
+        self.assertTrue(resp.content.startswith(b"%PDF-"))
+        self.assertGreater(len(resp.content), 2000)
 
 
 if __name__ == "__main__":

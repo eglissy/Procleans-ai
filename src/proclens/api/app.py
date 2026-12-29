@@ -15,7 +15,7 @@ from typing import Any, Literal
 
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -23,6 +23,7 @@ from proclens import __version__
 from proclens.ai import ProcLensCopilot, run_eval_suite
 from proclens.ai.audit import get_recent_audit_logs
 from proclens.ai.evaluator import DEFAULT_EVAL_REPORT_PATH
+from proclens.analytics.cases_service import get_case_timeline, list_cases
 from proclens.analytics.kpi_queries import (
     get_bottleneck_transitions,
     get_compliance_violations,
@@ -34,15 +35,19 @@ from proclens.config import DEFAULT_DB_PATH, DEFAULT_EVENT_LOG_CSV
 from proclens.data.generator import generate_loan_event_log
 from proclens.db.repository import ingest_event_log_csv
 from proclens.mining import (
+    SimulationParams,
     analyze_financial_impact,
+    analyze_organization,
     analyze_variants,
     discover_dfg,
     export_dfg_to_mermaid,
     parse_xes_file,
     run_conformance_check,
+    run_counterfactual_simulation,
 )
 from proclens.ml import predict_open_cases_risk, train_and_evaluate_sla_model
 from proclens.ml.trainer import DEFAULT_METRICS_PATH, DEFAULT_MODEL_PATH
+from proclens.reports import generate_executive_pdf_bytes
 
 WEB_DIR = Path(__file__).resolve().parents[1] / "web"
 STATIC_DIR = WEB_DIR / "static"
@@ -118,7 +123,7 @@ def create_app(
         index_file = WEB_DIR / "index.html"
         if not index_file.exists():
             raise HTTPException(status_code=404, detail="Web dashboard not found.")
-        return FileResponse(index_file)
+        return FileResponse(index_file, headers={"Cache-Control": "no-cache"})
 
     @application.get("/api/health", tags=["System"])
     def health_check() -> dict[str, Any]:
@@ -177,6 +182,45 @@ def create_app(
     @application.get("/api/mining/financial-roi", tags=["Process Mining"])
     def api_financial_roi() -> dict[str, Any]:
         return analyze_financial_impact(db_path=db_path).model_dump()
+
+    @application.get("/api/mining/organization", tags=["Process Mining"])
+    def api_organizational_mining() -> dict[str, Any]:
+        return analyze_organization(db_path=db_path).model_dump()
+
+    @application.post("/api/mining/simulate", tags=["Process Mining"])
+    def api_counterfactual_simulation(params: SimulationParams) -> dict[str, Any]:
+        return run_counterfactual_simulation(params=params, db_path=db_path).model_dump()
+
+    # ------------------------------------------------------------------
+    # Case Explorer & Event-Trace Timeline Inspector
+    # ------------------------------------------------------------------
+    @application.get("/api/cases", tags=["Cases"])
+    def api_list_cases(
+        branch: str | None = Query(default=None),
+        loan_type: str | None = Query(default=None),
+        channel: str | None = Query(default=None),
+        status: str | None = Query(default=None),
+        search: str | None = Query(default=None),
+        limit: int = Query(default=40, ge=1, le=200),
+        offset: int = Query(default=0, ge=0),
+    ) -> dict[str, Any]:
+        return list_cases(
+            db_path=db_path,
+            branch=branch,
+            loan_type=loan_type,
+            channel=channel,
+            status=status,
+            search=search,
+            limit=limit,
+            offset=offset,
+        )
+
+    @application.get("/api/cases/{case_id}", tags=["Cases"])
+    def api_case_timeline(case_id: str) -> dict[str, Any]:
+        result = get_case_timeline(case_id=case_id, db_path=db_path, model_path=model_path)
+        if result is None:
+            raise HTTPException(status_code=404, detail=f"Case `{case_id}` not found.")
+        return result
 
     # ------------------------------------------------------------------
     # Phase 3: ML SLA Breach Risk Predictor
@@ -246,6 +290,25 @@ def create_app(
             )
             return report.model_dump()
         return json.loads(eval_report_path.read_text(encoding="utf-8"))
+
+    # ------------------------------------------------------------------
+    # Executive PDF Export (Issue #5)
+    # ------------------------------------------------------------------
+    @application.get("/api/reports/executive.pdf", tags=["Reports"])
+    def api_export_executive_pdf() -> Response:
+        pdf_bytes = generate_executive_pdf_bytes(
+            db_path=db_path,
+            model_path=model_path,
+            metrics_path=metrics_path,
+            eval_report_path=eval_report_path,
+        )
+        return Response(
+            content=pdf_bytes,
+            media_type="application/pdf",
+            headers={
+                "Content-Disposition": 'attachment; filename="proclens_executive_report.pdf"'
+            },
+        )
 
     # ------------------------------------------------------------------
     # Custom Event-Log Ingestion (.CSV or IEEE .XES)
