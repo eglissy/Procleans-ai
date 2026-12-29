@@ -67,6 +67,33 @@ class TestPhase6ProductionAndBenchmark(unittest.TestCase):
         self.assertIn("unittest discover", ci_yml)
         self.assertIn("security_block_rate_pct", ci_yml)
 
+    def test_executive_pdf_generator_creates_multipage_report_file(self) -> None:
+        from proclens.data.generator import generate_loan_event_log
+        from proclens.ml import train_and_evaluate_sla_model
+        from proclens.reports import generate_executive_pdf_bytes
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_dir = Path(tmp)
+            csv_path = tmp_dir / "pdf_events.csv"
+            db_path = tmp_dir / "pdf_proclens.db"
+            model_path = tmp_dir / "pdf_model.joblib"
+            metrics_path = tmp_dir / "pdf_metrics.json"
+            out_pdf = tmp_dir / "executive_report.pdf"
+
+            generate_loan_event_log(output_csv=csv_path, num_completed_cases=250, num_open_cases=20, seed=42)
+            ingest_event_log_csv(csv_path=csv_path, db_path=db_path)
+            train_and_evaluate_sla_model(db_path=db_path, model_output_path=model_path, metrics_output_path=metrics_path)
+
+            pdf_bytes = generate_executive_pdf_bytes(
+                db_path=db_path,
+                model_path=model_path,
+                metrics_path=metrics_path,
+                output_path=out_pdf,
+            )
+            self.assertTrue(pdf_bytes.startswith(b"%PDF-"))
+            self.assertTrue(out_pdf.exists())
+            self.assertGreater(out_pdf.stat().st_size, 2500)
+
 
 if __name__ == "__main__":
     unittest.main()

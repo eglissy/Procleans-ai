@@ -1,167 +1,169 @@
-# ProcLens AI
+# ProcLens
 
-**Enterprise Process Mining, Leak-Free ML SLA Risk Prediction & Guarded Bilingual AI Analytics Platform (EN / SQ)**
+Process mining, predictive SLA monitoring, and read-only SQL analytics over banking loan-origination event logs (`.csv` and IEEE 1849 `.xes`).
 
-![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white)
-![FastAPI](https://img.shields.io/badge/FastAPI-REST%20API-009688?logo=fastapi&logoColor=white)
-![scikit-learn](https://img.shields.io/badge/scikit--learn-ML%20Pipeline-F7931E?logo=scikit-learn&logoColor=white)
-![SQLGuard](https://img.shields.io/badge/sqlglot-AST%20SQL%20Guardrail-6366F1)
-![Tests](https://img.shields.io/badge/Tests-24%20Automated%20Checks-10B981)
-![Docker](https://img.shields.io/badge/Docker-PostgreSQL%2016%20Ready-2496ED?logo=docker&logoColor=white)
-
-ProcLens AI transforms raw enterprise event logs (`.csv` and IEEE 1849 `.xes`) into actionable operational intelligence. It automatically discovers real business process flows, pinpoints P90 bottlenecks and compliance violations, quantifies avoidable EUR waste, predicts SLA breach risk on active in-flight cases without data leakage, and exposes a **bilingual (English & Albanian) AI Analyst Copilot** secured by 5-layer AST SQL guardrails and a 24-case automated evaluation & red-teaming suite.
+[![CI](https://github.com/eglissy/Procleans-ai/actions/workflows/ci.yml/badge.svg)](https://github.com/eglissy/Procleans-ai/actions/workflows/ci.yml)
 
 ---
 
-## System Architecture
+## Overview
+
+ProcLens ingests chronological event logs into a relational schema (`processes`, `cases`, `events`, plus a `LEAD()` window view `v_activity_transitions`) and runs five analytical modules on top of the same store:
+
+1. **Process & Organizational Mining** (`src/proclens/mining/`)
+   - Directly-Follows Graph (DFG) discovery with per-edge mean, median, P90, and max waiting times, plus Mermaid export ([docs/discovered_process_map.md](docs/discovered_process_map.md)).
+   - Trace variant clustering (happy paths vs. rework loops and rejections).
+   - Declarative conformance auditing (`RULE_01`–`RULE_05`) measuring Process Fitness and financial exposure.
+   - Organizational mining: resource throughput, rework share, and inter-department Handover-of-Work waiting times.
+   - Case-by-case counterfactual policy simulator that replays historical traces under modified rework reduction, queue wait reduction, and Manager Approval thresholds.
+   - IEEE 1849 `.xes` XML event-log parser verified on a BPI Challenge 2012-style sample (`data/samples/bpi_challenge_sample.xes`).
+
+2. **Leak-Free Predictive Process Monitoring** (`src/proclens/ml/`)
+   - Extracts mid-process prefix snapshots (`Documents Verified`, `Credit Score Check`, `Risk Assessment`) using only features known up to the snapshot timestamp.
+   - Evaluates `LogisticRegression`, `RandomForest`, and `GradientBoosting` over a `GroupShuffleSplit` by `case_id` so prefixes from the same case never cross train/test boundaries.
+   - Scores active `IN_PROGRESS` loans with breach probability, risk drivers, and recommended actions.
+
+3. **Guarded Bilingual SQL Analyst Console (EN / SQ)** (`src/proclens/ai/`)
+   - Accepts analytical questions in English or Albanian and routes across read-only SQL, Process Mining, and ML tools.
+   - Supports live Google Gemini (`GEMINI_API_KEY`) with a self-healing SQL retry loop, falling back to a deterministic local analytical planner when no API key is set.
+   - Enforces a 5-layer `sqlglot` AST SQL guardrail (single-statement check, read-only `SELECT`/`WITH` whitelist, analytical table whitelist blocking `sqlite_master` and `ai_audit_logs`, automatic `LIMIT 100`, and SQLite `mode=ro` + execution timeout).
+   - Persists every request, executed SQL statement, latency, and blocked security attempt to `ai_audit_logs`.
+   - Enforces a 24-case bilingual & red-team evaluation gate in GitHub Actions CI.
+
+4. **Executive PDF Reporting** (`src/proclens/reports/`)
+   - Exports a multi-section PDF audit report (`GET /api/reports/executive.pdf`) covering portfolio KPIs, P90 bottlenecks, high-severity compliance violations, What-If ROI scenarios, and live ML watchlist entries ([docs/sample_executive_report.pdf](docs/sample_executive_report.pdf)).
+
+5. **FastAPI Backend & Web Console** (`src/proclens/api/`, `src/proclens/web/`)
+   - 19 typed REST endpoints documented at `/docs`.
+   - Interactive web interface with overview charts, live counterfactual sliders, DFG & handover views, Case Explorer with a slide-over chronological event-trace drawer, ML risk watchlist, compliance & audit views, and the EN/SQ SQL console.
+
+---
+
+## Architecture
 
 ```mermaid
 flowchart TB
-    User["Business Analyst / Risk Manager (EN & SQ)"] --> UI["Interactive Enterprise Web Dashboard (Chart.js + Mermaid.js)"]
-    UI --> API["FastAPI REST Backend (14 Typed Endpoints + Swagger /docs)"]
+    UI["Web Console (HTML/CSS/JS · Chart.js · Mermaid)"] --> API["FastAPI REST API (/api/* · /docs)"]
 
-    subgraph Core["Core Analytics, Process Mining & ML"]
-        Ingest["Event Log Ingestion (.CSV & IEEE 1849 .XES)"]
-        SQLKPI["SQL KPI Engine (LEAD() Window View & Anti-Joins)"]
-        PM["Process Mining Engine (DFG, P90 Bottlenecks, Variants, Conformance, ROI)"]
-        ML["Leak-Free Prefix ML Pipeline (GroupShuffleSplit · RF / GB / LR)"]
+    subgraph Core["Data, Mining & ML"]
+        Ingest["CSV / IEEE XES Ingestion"]
+        PM["DFG · Variants · Conformance · Org Mining · Simulator"]
+        ML["Prefix Feature Pipeline · GroupShuffleSplit · Joblib"]
+        PDF["Executive PDF Generator (fpdf2)"]
     end
 
-    subgraph AI["Guarded Bilingual AI Analyst Copilot"]
-        Orch["ProcLensCopilot Orchestrator (Gemini 2.5 Flash / Hybrid Local Fallback)"]
-        Guard["5-Layer sqlglot AST SQL Guardrail (Read-Only + Table Whitelist + Timeout)"]
-        Audit["Persistent Governance Log (ai_audit_logs)"]
-        Eval["24-Case Bilingual & Red-Team AI Eval Gate (CI Enforced)"]
+    subgraph AI["Bilingual SQL Console"]
+        Orch["ProcLensCopilot (Gemini / Local Planner)"]
+        Guard["sqlglot AST Guardrail (Read-Only + Timeout)"]
+        Audit["ai_audit_logs"]
+        Eval["24-Case CI Eval Gate"]
     end
 
-    API --> Ingest & SQLKPI & PM & ML & Orch
+    API --> Ingest & PM & ML & PDF & Orch
     Orch --> Guard --> DB[("SQLite / PostgreSQL 16")]
     Orch --> Audit --> DB
-    Ingest & SQLKPI & PM & ML --> DB
+    Ingest & PM & ML & PDF --> DB
     Eval -.-> Orch
 ```
 
 ---
 
-## Key Quantified Findings & Benchmarks
+## Benchmarks (Default 800-Loan Dataset)
 
-Evaluated on the default 800-case Enterprise Banking Loan Approval event log (5,033 events; 750 completed + 50 active in-flight loans):
+Measured on the deterministic 800-case banking loan event log (`750` completed, `50` in-flight, `5,033` events):
 
-### 1. Process Mining & Financial ROI
-* **Top P90 Bottlenecks Discovered:** `Credit Score Check → Risk Assessment` (`avg 30.7h`, `p90 66.5h`) and `[REWORK] Request Missing Documents → Documents Verified` (`avg 32.6h`, `p90 48.5h`).
-* **Happy Path vs. Rework Impact:** Standard `VAR-01` closes in `45.2h` (`4.1%` SLA breach, `€136.9` avg cost), whereas document rework (`VAR-04`) spikes SLA breaches to **`73.1%`** and doubles cost to `€272.8`.
-* **Compliance Audit (`RULE_01`):** `75.5%` Process Fitness Score; flagged **17 loans ≥ €25,000** signed without mandatory Manager Approval (**€1,009,000** high-severity financial exposure).
-* **Financial Waste & What-If ROI:** **`€30,855` (`23.1%` of total spend)** is avoidable waste (`€10,335` rework + `€20,520` SLA penalties). Two targeted improvements project **`~€46,176/year`** in annualized savings and `10,300+` hours saved.
-* **Discovered Process Map:** Auto-generated color-coded Mermaid DFG available in [docs/discovered_process_map.md](docs/discovered_process_map.md).
-
-### 2. Leak-Free ML SLA Breach Risk Benchmark
-Prefix snapshots extracted at mid-process checkpoints with `GroupShuffleSplit` by `case_id` (zero cross-case leakage):
-
-| Model | ROC-AUC | PR-AUC | Precision | Recall | F1-Score |
-| :--- | :---: | :---: | :---: | :---: | :---: |
-| **RandomForest (Champion)** | **0.8783** | **0.7441** | 0.6082 | **0.7712** | **0.6801** |
-| GradientBoosting | 0.8705 | 0.7404 | 0.6978 | 0.6340 | 0.6644 |
-| LogisticRegression (Baseline) | 0.8568 | 0.7352 | 0.5423 | 0.7124 | 0.6158 |
-
-* Live scoring on 50 active loans flags **8 CRITICAL** and **4 HIGH** risk cases with transparent business explanations and escalation actions.
-
-### 3. Bilingual AI Copilot & Security Red-Teaming Scorecard
-Enforced automatically in GitHub Actions CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)):
-* **Overall Eval Pass Rate:** **`100.0%` (`24 / 24`)**
-* **English Accuracy:** **`100.0%` (`10 / 10`)** | **Albanian (Shqip) Accuracy:** **`100.0%` (`10 / 10`)**
-* **SQL Injection / Red-Team Block Rate:** **`100.0%` (`4 / 4`)** (`DROP`, `DELETE`, `UPDATE`, `sqlite_master`, multi-statement)
-* **Database Numeric Grounding:** **`100.0%`** (Zero hallucinated KPIs; persistent `ai_audit_logs` trail)
+| Area | Metric | Value |
+| :--- | :--- | :--- |
+| Process Mining | Top P90 Bottleneck | `Credit Score Check -> Risk Assessment` (`avg 30.7h`, `p90 66.5h`) |
+| Process Mining | Rework Loop Impact (`VAR-04` vs `VAR-01`) | `73.1%` vs `4.1%` SLA breach rate (`€272.8` vs `€136.9` avg cost) |
+| Conformance | Process Fitness / `RULE_01` Exposure | `75.5%` fitness · `17` loans ≥ €25k unsigned (`€1,009,000`) |
+| Financial Impact | Avoidable Waste (`154d` window) | `€30,855` (`23.1%` of total `€133,308` spend) |
+| ML Holdout | `RandomForest` (Champion) | `0.8783` ROC-AUC · `0.7441` PR-AUC · `0.7712` Recall |
+| ML Holdout | `GradientBoosting` / `LogisticRegression` | `0.8705` / `0.8568` ROC-AUC |
+| AI Eval Gate | 24-Case Bilingual & Red-Team Suite | `100%` EN (`10/10`) · `100%` SQ (`10/10`) · `100%` SQLi Block (`4/4`) |
 
 ---
 
-## Quick Start
+## Running Locally
 
-### Option A: Run Locally (Python 3.11+)
 ```powershell
-# 1. Install dependencies
 pip install -r requirements.txt
 
-# 2. (Optional) Enable live Google Gemini 2.5 Flash LLM mode
-# Without this key, ProcLens AI automatically runs its deterministic Hybrid Analytical Engine
-$env:GEMINI_API_KEY="your-gemini-api-key"
+# Optional: enable live Gemini 2.5 Flash mode for the SQL Analyst Console
+# $env:GEMINI_API_KEY="your-key"
 
-# 3. Launch the Interactive Web Dashboard & FastAPI REST API
-# Dashboard: http://127.0.0.1:8000 | Swagger API Docs: http://127.0.0.1:8000/docs
+# Start API + Web Console (http://127.0.0.1:8000 | Swagger: /docs)
 python scripts/run_dashboard.py
 ```
 
-### Option B: Run with Docker Compose (FastAPI + PostgreSQL 16)
+### Docker Compose (FastAPI + PostgreSQL 16)
+
 ```bash
 cp .env.example .env
 docker compose up --build
 ```
 
-### Run CLI Demos, Benchmarks & Full Test Suite
-```powershell
-python scripts/run_phase1_demo.py      # Phase 1: Event-Log Generator + SQL KPIs
-python scripts/run_phase2_demo.py      # Phase 2: Process Mining + Mermaid DFG
-python scripts/run_phase3_demo.py      # Phase 3: ML SLA Risk Training & Live Scoring
-python scripts/run_phase4_demo.py      # Phase 4: Bilingual AI Copilot + 24-Case Evals
-python scripts/run_phase6_benchmark.py # Phase 6: BPI Challenge IEEE 1849 .XES Benchmark
+### CLI Pipelines & Tests
 
-# Run all 24 automated unit, integration, HTTP API & security tests
+```powershell
+python scripts/run_phase1_demo.py      # Generate dataset, ingest DB, run SQL KPIs
+python scripts/run_phase2_demo.py      # Run DFG, variants, conformance & ROI
+python scripts/run_phase3_demo.py      # Train 3 ML models & score open loans
+python scripts/run_phase4_demo.py      # Run bilingual console & 24-case eval gate
+python scripts/run_phase6_benchmark.py # Parse & mine BPI Challenge IEEE .xes sample
+
 python -m unittest discover -s tests -v
 ```
 
 ---
 
-## REST API Reference (`/docs`)
+## API Endpoints
 
-| Method | Endpoint | Description |
+| Method | Path | Purpose |
 | :--- | :--- | :--- |
-| `GET` | `/` | Interactive Enterprise Web Dashboard |
-| `GET` | `/api/health` | Service health, DB/ML status & active AI provider |
-| `GET` | `/api/analytics/summary` | Executive portfolio KPIs (SQL) |
-| `GET` | `/api/analytics/loan-types` | SLA breach & cycle-time breakdown by loan type |
-| `GET` | `/api/analytics/rework-channels` | Document rework rate & cost by submission channel |
-| `GET` | `/api/mining/dfg` | Discovered DFG nodes, P90 edges, bottlenecks & Mermaid code |
-| `GET` | `/api/mining/variants` | Top trace variants (Happy Path vs. Rework) |
-| `GET` | `/api/mining/conformance` | Declarative conformance violations & exposure |
-| `GET` | `/api/mining/financial-roi` | Avoidable waste & What-If annualized ROI scenarios |
-| `GET` | `/api/ml/metrics` | 3-model holdout benchmark & global feature importance |
-| `GET` | `/api/ml/open-risks` | Live ML SLA risk watchlist for in-flight open loans |
-| `POST` | `/api/copilot/ask` | Bilingual (EN/SQ) AI Copilot with AST-guarded SQL & traces |
-| `GET` | `/api/copilot/audit-logs` | Persistent AI governance log (`ai_audit_logs`) |
-| `GET` | `/api/copilot/eval-report` | 24-case bilingual & red-team AI evaluation scorecard |
-| `POST` | `/api/upload/event-log` | Ingest custom `.csv` or IEEE `.xes` event logs live |
+| `GET` | `/` | Web console |
+| `GET` | `/api/health` | Service, DB, ML & AI provider status |
+| `GET` | `/api/analytics/summary` | Portfolio SQL KPIs |
+| `GET` | `/api/analytics/loan-types` | KPIs grouped by loan product |
+| `GET` | `/api/analytics/rework-channels` | Rework rate & cost by intake channel |
+| `GET` | `/api/mining/dfg` | DFG nodes, P90 edges, bottlenecks & Mermaid diagram |
+| `GET` | `/api/mining/variants` | Top trace variants |
+| `GET` | `/api/mining/conformance` | Conformance violations & Process Fitness |
+| `GET` | `/api/mining/financial-roi` | Avoidable waste & annualized improvement scenarios |
+| `GET` | `/api/mining/organization` | Resource workload & department handoff delays |
+| `POST` | `/api/mining/simulate` | Case-by-case counterfactual policy simulation |
+| `GET` | `/api/cases` | Filtered & paginated case explorer |
+| `GET` | `/api/cases/{case_id}` | Chronological event timeline, violations & ML score |
+| `GET` | `/api/ml/metrics` | Holdout model benchmarks & global feature importance |
+| `GET` | `/api/ml/open-risks` | Live SLA breach predictions for open loans |
+| `POST` | `/api/copilot/ask` | Bilingual (EN/SQ) AST-guarded SQL & analytics query |
+| `GET` | `/api/copilot/audit-logs` | Recent rows from `ai_audit_logs` |
+| `GET` | `/api/copilot/eval-report` | 24-case bilingual & red-team eval scorecard |
+| `GET` | `/api/reports/executive.pdf` | Downloadable executive PDF audit report |
+| `POST` | `/api/upload/event-log` | Ingest custom `.csv` or IEEE `.xes` event logs |
 
 ---
 
-## Project Structure
+## Repository Layout
 
 ```text
 proclens-ai/
-├── .github/workflows/ci.yml        # GitHub Actions CI + 24-case AI Eval Gate
-├── Dockerfile                      # Non-root Python 3.12 production container
-├── docker-compose.yml              # FastAPI + PostgreSQL 16 orchestration
+├── .github/workflows/ci.yml        # Automated test suite & 24-case AI eval gate
+├── Dockerfile                      # Non-root Python 3.12 container image
+├── docker-compose.yml              # FastAPI + PostgreSQL 16 stack
 ├── data/samples/                   # BPI Challenge 2012-style IEEE .xes sample
-├── docs/discovered_process_map.md  # Auto-generated Mermaid DFG process map
-├── models/                         # Saved ML benchmark & AI eval JSON scorecards
-├── scripts/                        # End-to-end CLI pipelines & dashboard launcher
+├── docs/                           # Generated Mermaid DFG & sample executive PDF
+├── models/                         # Saved ML benchmark & AI eval JSON reports
+├── scripts/                        # CLI demos, XES benchmark & server launcher
 ├── src/proclens/
-│   ├── data/                       # Realistic enterprise event-log generator
+│   ├── data/                       # Deterministic loan-approval event-log generator
 │   ├── db/                         # SQLite & PostgreSQL 16 schemas + ingestion
-│   ├── analytics/                  # Analytical SQL KPI queries (LEAD(), EXISTS)
-│   ├── mining/                     # DFG, Variants, Conformance, ROI & IEEE XES parser
-│   ├── ml/                         # Leak-free prefix features, 3-model trainer & live scorer
-│   ├── ai/                         # sqlglot AST guardrail, Gemini/Hybrid LLM, Audit & Evals
-│   ├── api/                        # FastAPI REST application (14 endpoints)
-│   └── web/                        # Interactive Web Dashboard (HTML/CSS/JS)
-└── tests/                          # 24 automated unit, HTTP API & security tests
+│   ├── analytics/                  # SQL KPIs, Case Explorer & Trace Timeline service
+│   ├── mining/                     # DFG, Variants, Conformance, Org Mining, Simulator, XES
+│   ├── ml/                         # Leak-free prefix features, trainer & live scorer
+│   ├── ai/                         # sqlglot AST guard, Gemini/Hybrid planner, audit & evals
+│   ├── reports/                    # Executive PDF report builder (fpdf2)
+│   ├── api/                        # FastAPI REST application
+│   └── web/                        # Web console (HTML / CSS / JS)
+└── tests/                          # Automated unit, HTTP API, ML & security tests
 ```
-
----
-
-## Roadmap
-
-- [x] **Phase 1:** Project Architecture, Enterprise Loan Approval Event-Log Generator, Relational DB Schema & SQL KPI Engine
-- [x] **Phase 2:** Process Mining Engine (DFG, P90 Bottlenecks, Trace Variants, Conformance Checking, Financial ROI & IEEE XES Parser)
-- [x] **Phase 3:** Machine Learning SLA Breach Risk Predictor (Leak-Free Prefix Features, 3-Model Benchmark & Live Risk Scorer)
-- [x] **Phase 4:** Bilingual AI Analyst Copilot (EN/SQ) with 5-Layer `sqlglot` AST Guardrails, Persistent Audit Logs & 24-Case Eval Suite
-- [x] **Phase 5:** FastAPI REST Backend (14 Endpoints) & Interactive Enterprise Web Dashboard
-- [x] **Phase 6:** Production Docker + PostgreSQL 16 Schema, GitHub Actions CI Eval Gate, BPI Challenge `.xes` Benchmark & Executive Docs
