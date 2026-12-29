@@ -54,6 +54,16 @@ CREATE TABLE IF NOT EXISTS ai_audit_logs (
     total_latency_ms         NUMERIC(10, 2) NOT NULL DEFAULT 0.00
 );
 
+CREATE TABLE IF NOT EXISTS users (
+    user_id         SERIAL PRIMARY KEY,
+    email           VARCHAR(160) NOT NULL UNIQUE,
+    full_name       VARCHAR(120) NOT NULL,
+    role            VARCHAR(32) NOT NULL CHECK (role IN ('ADMIN', 'RISK_MANAGER', 'BRANCH_ANALYST')),
+    allowed_branch  VARCHAR(64),
+    password_hash   TEXT NOT NULL,
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
 CREATE INDEX IF NOT EXISTS idx_pg_events_case_ts ON events(case_id, timestamp, event_id);
 CREATE INDEX IF NOT EXISTS idx_pg_events_activity ON events(activity);
 CREATE INDEX IF NOT EXISTS idx_pg_cases_loan_type ON cases(loan_type);

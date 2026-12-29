@@ -30,12 +30,17 @@ ProcLens ingests chronological event logs into a relational schema (`processes`,
    - Persists every request, executed SQL statement, latency, and blocked security attempt to `ai_audit_logs`.
    - Enforces a 24-case bilingual & red-team evaluation gate in GitHub Actions CI.
 
-4. **Executive PDF Reporting** (`src/proclens/reports/`)
+4. **Role-Based Access Control & AST Row-Level Security** (`src/proclens/auth/`, `src/proclens/ai/sql_guard.py`)
+   - PBKDF2-HMAC-SHA256 salted password hashing and HS256 signed bearer tokens across three banking roles (`ADMIN`, `RISK_MANAGER`, `BRANCH_ANALYST`).
+   - Enforces endpoint permissions (`403 Forbidden`) and branch-level isolation across cases, timelines, ML risk watchlists, and conformance audits.
+   - Injects branch predicates (`WHERE branch = '...'`) directly into the `sqlglot` SQL AST so branch-scoped users cannot query cross-branch data via the SQL Analyst Console.
+
+5. **Executive PDF Reporting** (`src/proclens/reports/`)
    - Exports a multi-section PDF audit report (`GET /api/reports/executive.pdf`) covering portfolio KPIs, P90 bottlenecks, high-severity compliance violations, What-If ROI scenarios, and live ML watchlist entries ([docs/sample_executive_report.pdf](docs/sample_executive_report.pdf)).
 
-5. **FastAPI Backend & Web Console** (`src/proclens/api/`, `src/proclens/web/`)
-   - 19 typed REST endpoints documented at `/docs`.
-   - Interactive web interface with overview charts, live counterfactual sliders, DFG & handover views, Case Explorer with a slide-over chronological event-trace drawer, ML risk watchlist, compliance & audit views, and the EN/SQ SQL console.
+6. **FastAPI Backend & Web Console** (`src/proclens/api/`, `src/proclens/web/`)
+   - 22 typed REST endpoints documented at `/docs`.
+   - Interactive web interface with overview charts, live counterfactual sliders, DFG & handover views, Case Explorer with a slide-over chronological event-trace drawer, ML risk watchlist, compliance & audit views, RBAC role switcher, and the EN/SQ SQL console.
 
 ---
 
@@ -123,6 +128,9 @@ python -m unittest discover -s tests -v
 | :--- | :--- | :--- |
 | `GET` | `/` | Web console |
 | `GET` | `/api/health` | Service, DB, ML & AI provider status |
+| `POST` | `/api/auth/login` | Authenticate banking user and issue HS256 bearer token |
+| `GET` | `/api/auth/me` | Return active principal, role, permissions & branch scope |
+| `GET` | `/api/auth/demo-accounts` | List seeded demo banking roles (`ADMIN`, `RISK_MANAGER`, `BRANCH_ANALYST`) |
 | `GET` | `/api/analytics/summary` | Portfolio SQL KPIs |
 | `GET` | `/api/analytics/loan-types` | KPIs grouped by loan product |
 | `GET` | `/api/analytics/rework-channels` | Rework rate & cost by intake channel |

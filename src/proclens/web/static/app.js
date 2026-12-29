@@ -36,6 +36,8 @@ let cachedDfgMermaid = "";
 let simDebounceTimer = null;
 let lastFocusBeforeOverlay = null;
 let activeOverlayEl = null;
+let authToken = localStorage.getItem("proclens_token") || "";
+let currentUser = null;
 
 function announce(message) {
   const region = document.getElementById("sr-live-region");
@@ -43,9 +45,15 @@ function announce(message) {
 }
 
 async function fetchJSON(url, options = {}) {
-  const res = await fetch(url, options);
+  const headers = { ...(options.headers || {}) };
+  if (authToken) {
+    headers.Authorization = `Bearer ${authToken}`;
+  }
+  const res = await fetch(url, { ...options, headers });
   if (!res.ok) {
-    throw new Error(`HTTP ${res.status}: ${await res.text()}`);
+    const err = new Error(`HTTP ${res.status}: ${await res.text()}`);
+    err.status = res.status;
+    throw err;
   }
   return res.json();
 }
@@ -153,6 +161,63 @@ document.addEventListener("keydown", (e) => {
     }
   }
 });
+
+/* ---------------- Auth & RBAC Session ---------------- */
+function updateRoleUI() {
+  if (!currentUser) return;
+  const scope = currentUser.allowed_branch || "ALL";
+  document.getElementById("active-role-badge").textContent = currentUser.role;
+  document.getElementById("active-branch-badge").textContent = scope;
+  document.getElementById("active-user-email").textContent = currentUser.email;
+
+  const canUpload = currentUser.permissions.includes("logs:upload");
+  const canExport = currentUser.permissions.includes("reports:export");
+  const uploadBtn = document.getElementById("open-upload-btn");
+  const exportBtn = document.getElementById("export-pdf-btn");
+  uploadBtn.disabled = !canUpload;
+  uploadBtn.title = canUpload ? "Import CSV or IEEE XES event log" : `Restricted to ADMIN role (current: ${currentUser.role})`;
+  exportBtn.disabled = !canExport;
+  exportBtn.title = canExport ? "Download executive PDF audit report" : `Restricted to ADMIN / RISK_MANAGER (current: ${currentUser.role})`;
+
+  const branchSelect = document.getElementById("filter-branch");
+  if (currentUser.allowed_branch) {
+    branchSelect.value = currentUser.allowed_branch;
+    branchSelect.disabled = true;
+  } else {
+    branchSelect.disabled = false;
+  }
+}
+
+async function loadCurrentUser() {
+  try {
+    currentUser = await fetchJSON("/api/auth/me");
+  } catch (err) {
+    if (err.status === 401 && authToken) {
+      authToken = "";
+      localStorage.removeItem("proclens_token");
+      currentUser = await fetchJSON("/api/auth/me");
+    }
+  }
+  updateRoleUI();
+}
+
+async function loadDemoAccounts() {
+  const listEl = document.getElementById("demo-accounts-list");
+  try {
+    const accounts = await fetchJSON("/api/auth/demo-accounts");
+    listEl.innerHTML = accounts
+      .map(
+        (a) => `
+        <button type="button" class="demo-acct-btn" data-demo-email="${esc(a.email)}" data-demo-pass="${esc(a.demo_password)}">
+          <span><strong>${esc(a.role)}</strong> · ${esc(a.allowed_branch)}<br><span class="muted-sm mono">${esc(a.email)}</span></span>
+          <span class="meta-tag mono">Use</span>
+        </button>`
+      )
+      .join("");
+  } catch {
+    listEl.innerHTML = "";
+  }
+}
 
 /* ---------------- Health ---------------- */
 async function loadHealth() {
@@ -588,11 +653,22 @@ async function loadML(riskFilter = currentRiskFilter) {
 
 /* ---------------- Tab 5: Compliance & Governance ---------------- */
 async function loadCompliance() {
-  const [conf, evalRep, logs] = await Promise.all([
+  const [conf, evalRep] = await Promise.all([
     fetchJSON("/api/mining/conformance"),
     fetchJSON("/api/copilot/eval-report"),
-    fetchJSON("/api/copilot/audit-logs?limit=15"),
   ]);
+
+  let logs = null;
+  let logsRestricted = false;
+  try {
+    logs = await fetchJSON("/api/copilot/audit-logs?limit=15");
+  } catch (err) {
+    if (err.status === 403) {
+      logsRestricted = true;
+    } else {
+      throw err;
+    }
+  }
 
   document.getElementById("compliance-kpis").innerHTML = `
     <div class="kpi-tile kpi-brand"><div class="kpi-label">Process Fitness</div><div class="kpi-val">${conf.fitness_score_pct}%</div><div class="kpi-foot">${conf.conformant_cases} / ${conf.total_checked_cases} conformant</div></div>
@@ -624,18 +700,27 @@ async function loadCompliance() {
     <div class="score-box"><span class="muted-sm">DB Grounding (${evalRep.avg_latency_ms}ms)</span><strong>${evalRep.grounding_rate_pct}%</strong></div>
   `;
 
-  document.getElementById("audit-logs-tbody").innerHTML = logs
-    .map(
-      (row) => `
+  if (logsRestricted) {
+    document.getElementById("audit-logs-tbody").innerHTML = `
       <tr>
-        <td class="mono">${esc(row.request_id)}</td>
-        <td class="mono">${esc(row.detected_language.toUpperCase())}</td>
-        <td>${esc(row.intent)}</td>
-        <td>${row.blocked_security_attempt ? renderPill("BLOCKED") : renderPill("GROUNDED")}</td>
-        <td class="num mono muted-sm">${row.total_latency_ms}ms</td>
-      </tr>`
-    )
-    .join("");
+        <td colspan="5" class="muted-sm">
+          ${renderPill("BLOCKED", "403 FORBIDDEN")} Audit log inspection requires the <strong>ADMIN</strong> role (current role: <code>${esc(currentUser?.role || "UNKNOWN")}</code>).
+        </td>
+      </tr>`;
+  } else {
+    document.getElementById("audit-logs-tbody").innerHTML = (logs || [])
+      .map(
+        (row) => `
+        <tr>
+          <td class="mono">${esc(row.request_id)}</td>
+          <td class="mono">${esc(row.detected_language.toUpperCase())}</td>
+          <td>${esc(row.intent)}</td>
+          <td>${row.blocked_security_attempt ? renderPill("BLOCKED") : renderPill("GROUNDED")}</td>
+          <td class="num mono muted-sm">${row.total_latency_ms}ms</td>
+        </tr>`
+      )
+      .join("");
+  }
 }
 
 /* ---------------- Tab 6: SQL Analyst Console ---------------- */
@@ -699,6 +784,7 @@ async function refreshAll() {
   btn.disabled = true;
   btn.setAttribute("aria-busy", "true");
   try {
+    await loadCurrentUser();
     await Promise.all([loadHealth(), loadOverview(), loadMining(), loadCases(), loadML(), loadCompliance()]);
     announce("Dashboard data refreshed.");
   } finally {
@@ -814,6 +900,79 @@ document.addEventListener("DOMContentLoaded", () => {
   });
 
   document.getElementById("refresh-all-btn").addEventListener("click", refreshAll);
+
+  // Authenticated PDF Export
+  document.getElementById("export-pdf-btn").addEventListener("click", async () => {
+    const btn = document.getElementById("export-pdf-btn");
+    btn.disabled = true;
+    try {
+      const headers = authToken ? { Authorization: `Bearer ${authToken}` } : {};
+      const resp = await fetch("/api/reports/executive.pdf", { headers });
+      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+      const blob = await resp.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "proclens_executive_report.pdf";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      announce(`PDF export failed: ${err.message}`);
+    } finally {
+      updateRoleUI();
+    }
+  });
+
+  // RBAC Sign-In Modal
+  const authModal = document.getElementById("auth-modal");
+  const authDialog = authModal.querySelector('[role="dialog"]');
+  document.getElementById("open-auth-btn").addEventListener("click", async () => {
+    await loadDemoAccounts();
+    document.getElementById("auth-status").textContent = "";
+    openOverlay(authModal, authDialog);
+  });
+  document.getElementById("close-auth-btn").addEventListener("click", closeActiveOverlay);
+  document.getElementById("cancel-auth-btn").addEventListener("click", closeActiveOverlay);
+  authModal.addEventListener("click", (e) => {
+    if (e.target === authModal) closeActiveOverlay();
+  });
+
+  document.getElementById("demo-accounts-list").addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-demo-email]");
+    if (!btn) return;
+    document.getElementById("auth-email").value = btn.dataset.demoEmail;
+    document.getElementById("auth-password").value = btn.dataset.demoPass;
+  });
+
+  document.getElementById("auth-login-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const email = document.getElementById("auth-email").value.trim();
+    const password = document.getElementById("auth-password").value;
+    const statusEl = document.getElementById("auth-status");
+    const submitBtn = document.getElementById("submit-auth-btn");
+    submitBtn.disabled = true;
+    statusEl.textContent = "Authenticating...";
+    try {
+      const res = await fetchJSON("/api/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email, password }),
+      });
+      authToken = res.access_token;
+      localStorage.setItem("proclens_token", authToken);
+      currentUser = res.user;
+      updateRoleUI();
+      statusEl.textContent = `Signed in as ${res.user.role} (${res.user.allowed_branch || "ALL"}).`;
+      await refreshAll();
+      setTimeout(closeActiveOverlay, 450);
+    } catch (err) {
+      statusEl.textContent = `Authentication failed: ${err.message}`;
+    } finally {
+      submitBtn.disabled = false;
+    }
+  });
 
   // Accessible Upload Modal
   const modal = document.getElementById("upload-modal");

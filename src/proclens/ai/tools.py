@@ -51,9 +51,11 @@ class CopilotToolbelt:
         self,
         db_path: Path = DEFAULT_DB_PATH,
         model_path: Path = DEFAULT_MODEL_PATH,
+        allowed_branch: str | None = None,
     ) -> None:
         self.db_path = db_path
         self.model_path = model_path
+        self.allowed_branch = allowed_branch
 
     def execute_tool(
         self,
@@ -67,7 +69,11 @@ class CopilotToolbelt:
         try:
             if tool_name == "execute_safe_sql":
                 raw_sql = str(args.get("sql", ""))
-                validation, rows = execute_safe_sql(raw_sql, db_path=self.db_path)
+                validation, rows = execute_safe_sql(
+                    raw_sql,
+                    db_path=self.db_path,
+                    allowed_branch=self.allowed_branch,
+                )
                 elapsed = round((time.perf_counter() - t0) * 1000.0, 2)
                 trace = ToolExecutionTrace(
                     tool_name=tool_name,
@@ -132,11 +138,20 @@ class CopilotToolbelt:
                     db_path=self.db_path,
                     manager_approval_threshold_eur=threshold,
                 )
+                if self.allowed_branch:
+                    scoped_violations = [
+                        v for v in report.violations if v.branch == self.allowed_branch
+                    ]
+                    report.violations = scoped_violations
+                    report.high_severity_exposure_eur = round(
+                        sum(v.financial_exposure_eur for v in scoped_violations if v.severity == "high"),
+                        2,
+                    )
                 payload = report.model_dump()
                 elapsed = round((time.perf_counter() - t0) * 1000.0, 2)
                 trace = ToolExecutionTrace(
                     tool_name=tool_name,
-                    arguments={"threshold_eur": threshold},
+                    arguments={"threshold_eur": threshold, "allowed_branch": self.allowed_branch},
                     status="success",
                     latency_ms=elapsed,
                     row_count=len(report.violations),
@@ -178,6 +193,8 @@ class CopilotToolbelt:
                     db_path=self.db_path,
                     model_path=self.model_path,
                 )
+                if self.allowed_branch:
+                    preds = [p for p in preds if p.branch == self.allowed_branch]
                 summary = {
                     "total_open_cases": len(preds),
                     "critical_count": sum(1 for p in preds if p.risk_level == "CRITICAL"),

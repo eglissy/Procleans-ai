@@ -8,10 +8,10 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500;600;700&family=Fira+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/static/styles.css?v=2.0" />
+  <link rel="stylesheet" href="/static/styles.css?v=3.0" />
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.min.js" defer></script>
-  <script src="/static/app.js?v=2.0" defer></script>
+  <script src="/static/app.js?v=3.0" defer></script>
 </head>
 <body>
   <a href="#main-content" class="skip-link">Skip to main content</a>
@@ -66,6 +66,14 @@
       </div>
 
       <div class="sidebar-footer">
+        <div class="role-card">
+          <div class="role-card-top">
+            <span class="mono strong" id="active-role-badge">ADMIN</span>
+            <span class="meta-tag mono" id="active-branch-badge">ALL</span>
+          </div>
+          <div class="muted-sm" id="active-user-email">admin@proclens.local</div>
+          <button type="button" class="btn btn-outline role-switch-btn" id="open-auth-btn">Sign In / Switch Role</button>
+        </div>
         <div class="sys-status">
           <span class="status-dot" id="health-dot" aria-hidden="true"></span>
           <span id="health-text" class="mono">Connecting...</span>
@@ -88,7 +96,7 @@
           <p id="page-subtitle" class="subtitle">Loan origination throughput, SLA compliance, and discrete-event counterfactual modeling</p>
         </div>
         <div class="header-actions">
-          <a class="btn btn-outline" href="/api/reports/executive.pdf" download="proclens_executive_report.pdf">Export PDF</a>
+          <button type="button" class="btn btn-outline" id="export-pdf-btn">Export PDF</button>
           <button type="button" class="btn btn-outline" id="open-upload-btn">Import Log (.csv / .xes)</button>
           <button type="button" class="btn btn-solid" id="refresh-all-btn">Refresh Data</button>
         </div>
@@ -576,6 +584,30 @@
           <button type="button" class="btn btn-solid" id="submit-upload-btn">Ingest File</button>
         </div>
       </div>
+    </div>
+  </div>
+  <!-- RBAC Sign-In / Multi-Branch Role Modal -->
+  <div class="modal-backdrop hidden" id="auth-modal" role="presentation">
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="auth-modal-title">
+      <div class="surface-head">
+        <h2 id="auth-modal-title">RBAC Multi-Branch Sign In</h2>
+        <button type="button" class="icon-btn" id="close-auth-btn" aria-label="Close sign-in dialog">&times;</button>
+      </div>
+      <p class="muted-sm">Authenticate with a banking role to test API permissions and sqlglot AST row-level branch isolation live.</p>
+
+      <div class="demo-accounts-list" id="demo-accounts-list"></div>
+
+      <form class="upload-fields" id="auth-login-form">
+        <label for="auth-email">Email</label>
+        <input type="email" id="auth-email" class="input" required placeholder="ops.durres@proclens.local" />
+        <label for="auth-password">Password</label>
+        <input type="password" id="auth-password" class="input" required placeholder="Enter password" />
+        <div id="auth-status" class="muted-sm" role="status" aria-live="polite"></div>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-outline" id="cancel-auth-btn">Cancel</button>
+          <button type="submit" class="btn btn-solid" id="submit-auth-btn">Sign In</button>
+        </div>
+      </form>
     </div>
   </div>
 </body>

@@ -32,9 +32,15 @@ class ProcLensCopilot:
         provider: BaseLLMProvider | None = None,
         enable_audit_log: bool = True,
         max_sql_retries: int = 2,
+        allowed_branch: str | None = None,
     ) -> None:
         self.db_path = db_path
-        self.toolbelt = CopilotToolbelt(db_path=db_path, model_path=model_path)
+        self.allowed_branch = allowed_branch
+        self.toolbelt = CopilotToolbelt(
+            db_path=db_path,
+            model_path=model_path,
+            allowed_branch=allowed_branch,
+        )
         self.enable_audit_log = enable_audit_log
         self.max_sql_retries = max_sql_retries
 

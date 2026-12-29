@@ -55,9 +55,57 @@ MAX_SAFE_ROWS = 100
 DEFAULT_TIMEOUT_SECONDS = 3.0
 
 
+def _inject_branch_rls(root: exp.Expression, allowed_branch: str) -> None:
+    """Layer 6 (Row-Level Security): Inject branch isolation directly into SQL AST.
+
+    For every SELECT querying `cases`, `v_activity_transitions`, or `events`,
+    appends a mandatory branch predicate so branch-scoped roles can never read
+    cross-branch records even via subqueries or CTEs.
+    """
+    branch_literal = exp.Literal.string(allowed_branch)
+
+    for select_node in root.find_all(exp.Select):
+        direct_tables: list[tuple[str, str]] = []
+
+        from_clause = select_node.args.get("from_")
+        if from_clause is not None and isinstance(from_clause.this, exp.Table):
+            tbl = from_clause.this
+            direct_tables.append((tbl.name.lower(), tbl.alias_or_name))
+
+        for join_node in select_node.args.get("joins") or []:
+            if isinstance(join_node.this, exp.Table):
+                tbl = join_node.this
+                direct_tables.append((tbl.name.lower(), tbl.alias_or_name))
+
+        branch_owner = next(
+            (alias for name, alias in direct_tables if name in ("cases", "v_activity_transitions")),
+            None,
+        )
+        if branch_owner is not None:
+            col = exp.column("branch", table=branch_owner)
+            select_node.where(exp.EQ(this=col, expression=branch_literal), copy=False)
+            continue
+
+        events_alias = next(
+            (alias for name, alias in direct_tables if name == "events"),
+            None,
+        )
+        if events_alias is not None:
+            # Scope standalone `events` queries via subquery on `cases.branch`
+            safe_sub = sqlglot.parse_one(
+                f"SELECT case_id FROM cases WHERE branch = '{allowed_branch.replace(chr(39), chr(39)*2)}'",
+                read="sqlite",
+            )
+            select_node.where(
+                exp.In(this=exp.column("case_id", table=events_alias), query=safe_sub),
+                copy=False,
+            )
+
+
 def validate_sql_ast(
     raw_sql: str,
     max_rows: int = MAX_SAFE_ROWS,
+    allowed_branch: str | None = None,
 ) -> SQLValidationResult:
     """Parse and validate a SQL string against all AST security layers."""
     cleaned = raw_sql.strip()
@@ -149,6 +197,10 @@ def validate_sql_ast(
         else:
             root.set("limit", exp.Limit(expression=exp.Literal.number(max_rows)))
 
+    # Layer 6: Optional RBAC Row-Level Security branch isolation in AST
+    if allowed_branch:
+        _inject_branch_rls(root, allowed_branch)
+
     normalized_sql = root.sql(dialect="sqlite")
 
     return SQLValidationResult(
@@ -165,9 +217,14 @@ def execute_safe_sql(
     db_path: Path = DEFAULT_DB_PATH,
     max_rows: int = MAX_SAFE_ROWS,
     timeout_seconds: float = DEFAULT_TIMEOUT_SECONDS,
+    allowed_branch: str | None = None,
 ) -> tuple[SQLValidationResult, list[dict[str, Any]]]:
     """Validate SQL via AST guardrail, then execute in strict read-only mode."""
-    validation = validate_sql_ast(raw_sql, max_rows=max_rows)
+    validation = validate_sql_ast(
+        raw_sql,
+        max_rows=max_rows,
+        allowed_branch=allowed_branch,
+    )
     if not validation.is_safe or not validation.normalized_sql:
         raise PermissionError(validation.blocked_reason or "SQL query rejected by guardrail.")
 
