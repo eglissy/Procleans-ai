@@ -1,0 +1,162 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!-- IEEE 1849 XES Sample modeled after BPI Challenge 2012 (Financial Loan Origination) -->
+<log xes.version="1.0" xes.features="nested-attributes" xmlns="http://www.xes-standard.org/">
+  <string key="concept:name" value="BPI_Challenge_2012_Sample"/>
+  <trace>
+    <string key="concept:name" value="BPI-173688"/>
+    <float key="AMOUNT_REQ" value="20000.0"/>
+    <string key="loan_type" value="Personal"/>
+    <string key="channel" value="Online"/>
+    <string key="branch" value="Digital Hub"/>
+    <event>
+      <string key="concept:name" value="A_SUBMITTED"/>
+      <string key="org:group" value="Portal"/>
+      <string key="org:resource" value="112"/>
+      <date key="time:timestamp" value="2026-03-01T08:15:00Z"/>
+    </event>
+    <event>
+      <string key="concept:name" value="A_PREACCEPTED"/>
+      <string key="org:group" value="Operations"/>
+      <string key="org:resource" value="10862"/>
+      <date key="time:timestamp" value="2026-03-01T10:40:00Z"/>
+    </event>
+    <event>
+      <string key="concept:name" value="W_Completeren aanvraag"/>
+      <string key="org:group" value="Operations"/>
+      <string key="org:resource" value="10862"/>
+      <date key="time:timestamp" value="2026-03-02T14:20:00Z"/>
+    </event>
+    <event>
+      <string key="concept:name" value="A_ACCEPTED"/>
+      <string key="org:group" value="Risk &amp; Underwriting"/>
+      <string key="org:resource" value="10913"/>
+      <date key="time:timestamp" value="2026-03-03T09:10:00Z"/>
+    </event>
+    <event>
+      <string key="concept:name" value="O_SENT"/>
+      <string key="org:group" value="Legal"/>
+      <string key="org:resource" value="10913"/>
+      <date key="time:timestamp" value="2026-03-03T16:00:00Z"/>
+    </event>
+    <event>
+      <string key="concept:name" value="Loan Disbursed"/>
+      <string key="org:group" value="Finance"/>
+      <string key="org:resource" value="10629"/>
+      <date key="time:timestamp" value="2026-03-04T11:30:00Z"/>
+    </event>
+  </trace>
+
+  <trace>
+    <string key="concept:name" value="BPI-173691"/>
+    <float key="AMOUNT_REQ" value="50000.0"/>
+    <string key="loan_type" value="SME Business"/>
+    <string key="channel" value="Branch"/>
+    <string key="branch" value="Tirana HQ"/>
+    <event>
+      <string key="concept:name" value="A_SUBMITTED"/>
+      <string key="org:group" value="Operations"/>
+      <string key="org:resource" value="112"/>
+      <date key="time:timestamp" value="2026-03-02T09:00:00Z"/>
+    </event>
+    <event>
+      <string key="concept:name" value="A_PREACCEPTED"/>
+      <string key="org:group" value="Operations"/>
+      <string key="org:resource" value="10862"/>
+      <date key="time:timestamp" value="2026-03-02T13:15:00Z"/>
+    </event>
+    <event>
+      <string key="concept:name" value="W_Completeren aanvraag"/>
+      <string key="org:group" value="Operations"/>
+      <string key="org:resource" value="10862"/>
+      <date key="time:timestamp" value="2026-03-04T15:00:00Z"/>
+    </event>
+    <event>
+      <string key="concept:name" value="A_ACCEPTED"/>
+      <string key="org:group" value="Risk &amp; Underwriting"/>
+      <string key="org:resource" value="10913"/>
+      <date key="time:timestamp" value="2026-03-06T12:00:00Z"/>
+    </event>
+    <event>
+      <string key="concept:name" value="O_SENT"/>
+      <string key="org:group" value="Legal"/>
+      <string key="org:resource" value="10913"/>
+      <date key="time:timestamp" value="2026-03-07T09:30:00Z"/>
+    </event>
+    <event>
+      <string key="concept:name" value="Loan Disbursed"/>
+      <string key="org:group" value="Finance"/>
+      <string key="org:resource" value="10629"/>
+      <date key="time:timestamp" value="2026-03-07T18:00:00Z"/>
+    </event>
+  </trace>
+
+  <trace>
+    <string key="concept:name" value="BPI-173694"/>
+    <float key="AMOUNT_REQ" value="12500.0"/>
+    <string key="loan_type" value="Auto"/>
+    <string key="channel" value="Partner"/>
+    <string key="branch" value="Durres Branch"/>
+    <event>
+      <string key="concept:name" value="A_SUBMITTED"/>
+      <string key="org:group" value="Operations"/>
+      <string key="org:resource" value="112"/>
+      <date key="time:timestamp" value="2026-03-03T11:00:00Z"/>
+    </event>
+    <event>
+      <string key="concept:name" value="A_PREACCEPTED"/>
+      <string key="org:group" value="Operations"/>
+      <string key="org:resource" value="10862"/>
+      <date key="time:timestamp" value="2026-03-03T14:00:00Z"/>
+    </event>
+    <event>
+      <string key="concept:name" value="Application Rejected"/>
+      <string key="org:group" value="Risk &amp; Underwriting"/>
+      <string key="org:resource" value="10913"/>
+      <date key="time:timestamp" value="2026-03-04T09:00:00Z"/>
+    </event>
+  </trace>
+
+  <trace>
+    <string key="concept:name" value="BPI-173699"/>
+    <float key="AMOUNT_REQ" value="35000.0"/>
+    <string key="loan_type" value="Mortgage"/>
+    <string key="channel" value="Branch"/>
+    <string key="branch" value="Tirana HQ"/>
+    <event>
+      <string key="concept:name" value="A_SUBMITTED"/>
+      <string key="org:group" value="Operations"/>
+      <string key="org:resource" value="112"/>
+      <date key="time:timestamp" value="2026-03-05T08:30:00Z"/>
+    </event>
+    <event>
+      <string key="concept:name" value="A_PREACCEPTED"/>
+      <string key="org:group" value="Operations"/>
+      <string key="org:resource" value="10862"/>
+      <date key="time:timestamp" value="2026-03-05T12:00:00Z"/>
+    </event>
+    <event>
+      <string key="concept:name" value="W_Completeren aanvraag"/>
+      <string key="org:group" value="Operations"/>
+      <string key="org:resource" value="10862"/>
+      <date key="time:timestamp" value="2026-03-07T10:00:00Z"/>
+    </event>
+    <event>
+      <string key="concept:name" value="A_ACCEPTED"/>
+      <string key="org:group" value="Risk &amp; Underwriting"/>
+      <string key="org:resource" value="10913"/>
+      <date key="time:timestamp" value="2026-03-09T14:00:00Z"/>
+    </event>
+    <event>
+      <string key="concept:name" value="O_SENT"/>
+      <string key="org:group" value="Legal"/>
+      <string key="org:resource" value="10913"/>
+      <date key="time:timestamp" value="2026-03-10T10:00:00Z"/>
+    </event>
+    <event>
+      <string key="concept:name" value="Loan Disbursed"/>
+      <string key="org:group" value="Finance"/>
+      <string key="org:resource" value="10629"/>
+      <date key="time:timestamp" value="2026-03-10T17:00:00Z"/>
+    </event>
+  </trace>
+</log>

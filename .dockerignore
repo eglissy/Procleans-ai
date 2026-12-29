@@ -1,0 +1,13 @@
+.git
+.github
+.venv
+venv
+__pycache__
+*.pyc
+.pytest_cache
+data/raw/*.csv
+data/processed/*.db
+models/*.joblib
+.env
+.vscode
+.idea
