@@ -20,8 +20,9 @@ data/processed/*.db-journal
 data/raw/*.csv
 models/*.joblib
 
-# IDE
+# IDE & local agent tooling (never commit to public repo)
 .vscode/
 .idea/
+.agents/
 *.swp
 .DS_Store

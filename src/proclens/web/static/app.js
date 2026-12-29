@@ -1,4 +1,4 @@
-/* ProcLens Frontend Controller — Editorial Enterprise Console */
+/* ProcLens Frontend Controller — Accessible Enterprise App Shell */
 
 const TAB_TITLES = {
   overview: [
@@ -29,9 +29,18 @@ const TAB_TITLES = {
 
 let loanTypeChart = null;
 let reworkChannelChart = null;
+let cachedLoanTypes = [];
+let cachedReworkChannels = [];
 let currentRiskFilter = "ALL";
 let cachedDfgMermaid = "";
 let simDebounceTimer = null;
+let lastFocusBeforeOverlay = null;
+let activeOverlayEl = null;
+
+function announce(message) {
+  const region = document.getElementById("sr-live-region");
+  if (region) region.textContent = message;
+}
 
 async function fetchJSON(url, options = {}) {
   const res = await fetch(url, options);
@@ -57,32 +66,166 @@ function renderBold(text) {
   return esc(text).replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>");
 }
 
-function pillClass(level) {
+function statusMeta(level) {
   const v = String(level || "").toUpperCase();
-  if (["CRITICAL", "HIGH", "BOTTLENECK", "BLOCKED", "BREACHED"].includes(v)) return "pill-danger";
-  if (["MEDIUM", "WARNING", "REWORK", "IN_PROGRESS"].includes(v)) return "pill-warn";
-  if (["LOW", "OK", "NORMAL", "APPROVED", "GROUNDED", "COMPLETED", "HAPPY PATH"].includes(v)) return "pill-ok";
-  return "pill-neutral";
+  if (["CRITICAL", "HIGH", "BOTTLENECK", "BLOCKED", "BREACHED"].includes(v)) {
+    return { cls: "pill-danger", sym: "!" };
+  }
+  if (["MEDIUM", "WARNING", "REWORK", "IN_PROGRESS"].includes(v)) {
+    return { cls: "pill-warn", sym: "~" };
+  }
+  if (["LOW", "OK", "NORMAL", "APPROVED", "GROUNDED", "COMPLETED", "HAPPY PATH"].includes(v)) {
+    return { cls: "pill-ok", sym: "+" };
+  }
+  return { cls: "pill-neutral", sym: "-" };
+}
+
+function renderPill(level, label = level) {
+  const m = statusMeta(level);
+  return `<span class="pill ${m.cls}"><span aria-hidden="true">${m.sym}</span> ${esc(label)}</span>`;
 }
 
 function caseBtn(caseId) {
-  return `<button class="case-link" data-open-case="${esc(caseId)}">${esc(caseId)}</button>`;
+  return `<button type="button" class="case-link" data-open-case="${esc(caseId)}">${esc(caseId)}</button>`;
 }
+
+/* ---------------- Theme Management (Banking Light / OLED Dark) ---------------- */
+function isDarkTheme() {
+  return document.documentElement.getAttribute("data-theme") === "dark";
+}
+
+function applyTheme(theme) {
+  if (theme === "dark") {
+    document.documentElement.setAttribute("data-theme", "dark");
+    document.getElementById("theme-label").textContent = "Light";
+  } else {
+    document.documentElement.removeAttribute("data-theme");
+    document.getElementById("theme-label").textContent = "Dark";
+  }
+  localStorage.setItem("proclens_theme", theme);
+  if (cachedLoanTypes.length) renderOverviewCharts();
+  if (cachedDfgMermaid) renderMermaidDfg();
+}
+
+/* ---------------- Accessible Dialog / Drawer Focus Trap ---------------- */
+function getFocusable(container) {
+  return [...container.querySelectorAll('a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])')];
+}
+
+function openOverlay(backdropEl, dialogEl) {
+  lastFocusBeforeOverlay = document.activeElement;
+  activeOverlayEl = backdropEl;
+  backdropEl.classList.remove("hidden");
+  const focusables = getFocusable(dialogEl);
+  if (focusables.length) focusables[0].focus();
+}
+
+function closeActiveOverlay() {
+  if (!activeOverlayEl) return;
+  activeOverlayEl.classList.add("hidden");
+  activeOverlayEl = null;
+  if (lastFocusBeforeOverlay && typeof lastFocusBeforeOverlay.focus === "function") {
+    lastFocusBeforeOverlay.focus();
+  }
+  lastFocusBeforeOverlay = null;
+}
+
+document.addEventListener("keydown", (e) => {
+  if (!activeOverlayEl) return;
+  if (e.key === "Escape") {
+    e.preventDefault();
+    closeActiveOverlay();
+    return;
+  }
+  if (e.key === "Tab") {
+    const dialog = activeOverlayEl.querySelector('[role="dialog"]');
+    if (!dialog) return;
+    const focusables = getFocusable(dialog);
+    if (!focusables.length) return;
+    const first = focusables[0];
+    const last = focusables[focusables.length - 1];
+    if (e.shiftKey && document.activeElement === first) {
+      e.preventDefault();
+      last.focus();
+    } else if (!e.shiftKey && document.activeElement === last) {
+      e.preventDefault();
+      first.focus();
+    }
+  }
+});
 
 /* ---------------- Health ---------------- */
 async function loadHealth() {
   try {
     const h = await fetchJSON("/api/health");
     document.getElementById("health-text").textContent = `${h.ai_provider} · OK`;
-    document.getElementById("health-dot").style.background = "#067647";
+    document.getElementById("health-dot").style.background = "var(--color-success)";
   } catch {
-    document.getElementById("health-text").textContent = "API Offline";
-    document.getElementById("health-dot").style.background = "#b42318";
+    document.getElementById("health-text").textContent = "API OFFLINE";
+    document.getElementById("health-dot").style.background = "var(--color-destructive)";
   }
 }
 
 /* ---------------- Tab 1: Overview & Counterfactual Simulator ---------------- */
+function renderOverviewCharts() {
+  if (typeof Chart === "undefined") return;
+  const dark = isDarkTheme();
+  const gridColor = dark ? "#1E293B" : "#E2E8F0";
+  const tickColor = dark ? "#94A3B8" : "#475569";
+
+  const ctx1 = document.getElementById("loanTypeChart");
+  if (loanTypeChart) loanTypeChart.destroy();
+  loanTypeChart = new Chart(ctx1, {
+    type: "bar",
+    data: {
+      labels: cachedLoanTypes.map((r) => r.loan_type),
+      datasets: [
+        { label: "SLA Breach (%)", data: cachedLoanTypes.map((r) => r.sla_breach_pct), backgroundColor: dark ? "#F87171" : "#DC2626", borderRadius: 3 },
+        { label: "Avg Cycle (h)", data: cachedLoanTypes.map((r) => r.avg_cycle_hours), backgroundColor: dark ? "#3B82F6" : "#1E3A8A", borderRadius: 3 },
+      ],
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: { legend: { labels: { color: tickColor, font: { family: "Fira Sans", size: 12 } } } },
+      scales: {
+        x: { ticks: { color: tickColor }, grid: { display: false } },
+        y: { ticks: { color: tickColor }, grid: { color: gridColor } },
+      },
+    },
+  });
+
+  const ctx2 = document.getElementById("reworkChannelChart");
+  if (reworkChannelChart) reworkChannelChart.destroy();
+  reworkChannelChart = new Chart(ctx2, {
+    type: "bar",
+    data: {
+      labels: cachedReworkChannels.map((r) => r.channel),
+      datasets: [
+        {
+          label: "Document Rework Rate (%)",
+          data: cachedReworkChannels.map((r) => r.rework_rate_pct),
+          backgroundColor: dark ? ["#FBBF24", "#3B82F6", "#22C55E"] : ["#A16207", "#1E3A8A", "#15803D"],
+          borderRadius: 3,
+        },
+      ],
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: { legend: { labels: { color: tickColor, font: { family: "Fira Sans", size: 12 } } } },
+      scales: {
+        x: { ticks: { color: tickColor }, grid: { display: false } },
+        y: { ticks: { color: tickColor }, grid: { color: gridColor } },
+      },
+    },
+  });
+}
+
 async function loadOverview() {
+  const kpiGrid = document.getElementById("kpi-grid");
+  kpiGrid.setAttribute("aria-busy", "true");
+
   const [summary, loanTypes, reworkChannels, roi, conformance] = await Promise.all([
     fetchJSON("/api/analytics/summary"),
     fetchJSON("/api/analytics/loan-types"),
@@ -91,16 +234,19 @@ async function loadOverview() {
     fetchJSON("/api/mining/conformance"),
   ]);
 
+  cachedLoanTypes = loanTypes;
+  cachedReworkChannels = reworkChannels;
+
   const tiles = [
     { label: "Total Loans", val: summary.total_cases, foot: `${summary.completed_cases} completed · ${summary.open_cases} open`, cls: "kpi-brand" },
-    { label: "Approval Rate", val: `${summary.approval_rate_pct}%`, foot: "Across completed portfolio", cls: "" },
+    { label: "Approval Rate", val: `${summary.approval_rate_pct}%`, foot: "Completed portfolio", cls: "" },
     { label: "Avg Cycle Time", val: `${summary.avg_cycle_time_hours}h`, foot: "End-to-end duration", cls: "" },
     { label: "SLA Breach Rate", val: `${summary.sla_breach_rate_pct}%`, foot: `Rework cases: ${summary.rework_case_rate_pct}%`, cls: "kpi-alert" },
-    { label: "Avoidable Waste", val: fmtEur(roi.avoidable_waste_eur), foot: `${roi.avoidable_waste_pct}% of ${fmtEur(roi.total_process_cost_eur)} spend`, cls: "" },
-    { label: "Audit Exposure", val: fmtEur(conformance.high_severity_exposure_eur), foot: `Process Fitness: ${conformance.fitness_score_pct}%`, cls: "kpi-alert" },
+    { label: "Avoidable Waste", val: fmtEur(roi.avoidable_waste_eur), foot: `${roi.avoidable_waste_pct}% of ${fmtEur(roi.total_process_cost_eur)}`, cls: "kpi-accent" },
+    { label: "Audit Exposure", val: fmtEur(conformance.high_severity_exposure_eur), foot: `Fitness: ${conformance.fitness_score_pct}%`, cls: "kpi-alert" },
   ];
 
-  document.getElementById("kpi-grid").innerHTML = tiles
+  kpiGrid.innerHTML = tiles
     .map(
       (t) => `
       <div class="kpi-tile ${t.cls}">
@@ -110,60 +256,9 @@ async function loadOverview() {
       </div>`
     )
     .join("");
+  kpiGrid.setAttribute("aria-busy", "false");
 
-  if (typeof Chart !== "undefined") {
-    const gridColor = "#ecece8";
-    const tickColor = "#6b7280";
-
-    const ctx1 = document.getElementById("loanTypeChart");
-    if (loanTypeChart) loanTypeChart.destroy();
-    loanTypeChart = new Chart(ctx1, {
-      type: "bar",
-      data: {
-        labels: loanTypes.map((r) => r.loan_type),
-        datasets: [
-          { label: "SLA Breach (%)", data: loanTypes.map((r) => r.sla_breach_pct), backgroundColor: "#b42318", borderRadius: 4 },
-          { label: "Avg Cycle (h)", data: loanTypes.map((r) => r.avg_cycle_hours), backgroundColor: "#0f4c5c", borderRadius: 4 },
-        ],
-      },
-      options: {
-        responsive: true,
-        maintainAspectRatio: false,
-        plugins: { legend: { labels: { color: "#4b5563", font: { family: "Inter", size: 12 } } } },
-        scales: {
-          x: { ticks: { color: tickColor }, grid: { display: false } },
-          y: { ticks: { color: tickColor }, grid: { color: gridColor } },
-        },
-      },
-    });
-
-    const ctx2 = document.getElementById("reworkChannelChart");
-    if (reworkChannelChart) reworkChannelChart.destroy();
-    reworkChannelChart = new Chart(ctx2, {
-      type: "bar",
-      data: {
-        labels: reworkChannels.map((r) => r.channel),
-        datasets: [
-          {
-            label: "Document Rework Rate (%)",
-            data: reworkChannels.map((r) => r.rework_rate_pct),
-            backgroundColor: ["#b54708", "#0f4c5c", "#067647"],
-            borderRadius: 4,
-          },
-        ],
-      },
-      options: {
-        responsive: true,
-        maintainAspectRatio: false,
-        plugins: { legend: { labels: { color: "#4b5563", font: { family: "Inter", size: 12 } } } },
-        scales: {
-          x: { ticks: { color: tickColor }, grid: { display: false } },
-          y: { ticks: { color: tickColor }, grid: { color: gridColor } },
-        },
-      },
-    });
-  }
-
+  renderOverviewCharts();
   await runSimulation();
 }
 
@@ -192,8 +287,8 @@ async function runSimulation() {
   document.getElementById("sim-results").innerHTML = `
     <div class="sim-metric sim-metric-highlight">
       <div class="kpi-label">Projected Annualized Savings</div>
-      <div class="sim-val sim-val-brand">${fmtEur(res.annualized_savings_eur)} / year</div>
-      <div class="kpi-foot">Period savings: ${fmtEur(res.period_savings_eur)} · ${res.total_hours_saved.toLocaleString()} waiting hours eliminated</div>
+      <div class="sim-val sim-val-accent">${fmtEur(res.annualized_savings_eur)} / year</div>
+      <div class="kpi-foot">Period savings: ${fmtEur(res.period_savings_eur)} · ${res.total_hours_saved.toLocaleString()} waiting hours saved</div>
     </div>
     <div class="sim-metric">
       <div class="kpi-label">Simulated Avg Cycle Time</div>
@@ -203,7 +298,7 @@ async function runSimulation() {
     <div class="sim-metric">
       <div class="kpi-label">Simulated SLA Breach Rate</div>
       <div class="sim-val sim-val-ok">${res.simulated.sla_breach_rate_pct}%</div>
-      <div class="kpi-foot">Baseline: ${res.baseline.sla_breach_rate_pct}% (${res.sla_breaches_prevented} breaches prevented)</div>
+      <div class="kpi-foot">Baseline: ${res.baseline.sla_breach_rate_pct}% (${res.sla_breaches_prevented} prevented)</div>
     </div>
     <div class="sim-metric">
       <div class="kpi-label">Simulated Avoidable Waste</div>
@@ -213,7 +308,7 @@ async function runSimulation() {
     <div class="sim-metric">
       <div class="kpi-label">Fast-Tracked Approvals</div>
       <div class="sim-val">${res.high_value_approvals_reclassified}</div>
-      <div class="kpi-foot">Loans reclassified under ${fmtEur(thresholdEur)} threshold</div>
+      <div class="kpi-foot">Loans reclassified under ${fmtEur(thresholdEur)}</div>
     </div>
   `;
 }
@@ -226,9 +321,9 @@ async function renderMermaidDfg() {
     try {
       mermaid.initialize({
         startOnLoad: false,
-        theme: "neutral",
+        theme: isDarkTheme() ? "dark" : "neutral",
         securityLevel: "loose",
-        fontFamily: "Inter, sans-serif",
+        fontFamily: "Fira Sans, sans-serif",
       });
       const { svg } = await mermaid.render(`dfg_svg_${Date.now()}`, cachedDfgMermaid);
       container.innerHTML = svg;
@@ -258,13 +353,13 @@ async function loadMining() {
     .map(
       (e) => `
       <tr>
-        <td><strong>${esc(e.source)}</strong> &rarr; ${esc(e.target)} ${e.is_rework_edge ? '<span class="pill pill-warn">REWORK</span>' : ""}</td>
+        <td><strong>${esc(e.source)}</strong> &rarr; ${esc(e.target)} ${e.is_rework_edge ? renderPill("REWORK") : ""}</td>
         <td class="num mono">${e.frequency}</td>
         <td class="num mono">${e.avg_wait_hours}h</td>
         <td class="num mono">${e.median_wait_hours}h</td>
         <td class="num mono strong">${e.p90_wait_hours}h</td>
         <td class="num mono">${e.max_wait_hours}h</td>
-        <td><span class="pill ${pillClass(e.severity)}">${e.severity.toUpperCase()}</span></td>
+        <td>${renderPill(e.severity, e.severity.toUpperCase())}</td>
       </tr>`
     )
     .join("");
@@ -301,7 +396,7 @@ async function loadMining() {
       return `
         <tr>
           <td class="mono strong">${v.variant_id}</td>
-          <td><span class="pill ${pillClass(label)}">${label}</span></td>
+          <td>${renderPill(label)}</td>
           <td class="num mono">${v.case_count} (${v.share_pct}%)</td>
           <td class="num mono">${v.avg_cycle_time_hours}h</td>
           <td class="num mono">${v.sla_breach_rate_pct}%</td>
@@ -333,8 +428,8 @@ async function loadCases() {
         <td>${esc(c.loan_type)}</td>
         <td class="num mono">${fmtEur(c.loan_amount_eur)}</td>
         <td>${esc(c.branch)} <span class="muted-sm">· ${esc(c.channel)}</span></td>
-        <td><span class="pill ${pillClass(c.outcome === "OPEN" ? "IN_PROGRESS" : c.outcome)}">${esc(c.outcome)}</span></td>
-        <td class="num mono">${c.cycle_time_hours != null ? `${c.cycle_time_hours}h` : "Open"} / ${c.sla_target_hours}h ${c.sla_breached ? '<span class="pill pill-danger">SLA</span>' : ""}</td>
+        <td>${renderPill(c.outcome === "OPEN" ? "IN_PROGRESS" : c.outcome, c.outcome)}</td>
+        <td class="num mono">${c.cycle_time_hours != null ? `${c.cycle_time_hours}h` : "Open"} / ${c.sla_target_hours}h ${c.sla_breached ? renderPill("BREACHED", "SLA") : ""}</td>
         <td class="num mono">${c.rework_count}</td>
         <td class="num mono">${fmtEur(c.estimated_cost_eur)}</td>
       </tr>`
@@ -344,11 +439,12 @@ async function loadCases() {
 
 async function openCaseDrawer(caseId) {
   const backdrop = document.getElementById("case-drawer-backdrop");
+  const drawer = document.getElementById("case-drawer");
   const body = document.getElementById("drawer-body");
   document.getElementById("drawer-case-id").textContent = caseId;
   document.getElementById("drawer-case-sub").textContent = "Loading event trace...";
-  body.innerHTML = '<p class="muted-sm">Fetching timeline...</p>';
-  backdrop.classList.remove("hidden");
+  body.innerHTML = '<div class="kpi-tile skeleton-tile"></div>';
+  openOverlay(backdrop, drawer);
 
   try {
     const data = await fetchJSON(`/api/cases/${encodeURIComponent(caseId)}`);
@@ -361,8 +457,8 @@ async function openCaseDrawer(caseId) {
       alertsHtml += data.violations
         .map(
           (v) => `
-          <div class="surface" style="border-color:#fecdca;background:#fef3f2;padding:12px">
-            <span class="pill pill-danger">${esc(v.rule_id)} · ${v.severity.toUpperCase()}</span>
+          <div class="surface" style="border-color:var(--color-destructive-border);background:var(--color-destructive-soft);padding:12px">
+            ${renderPill(v.severity, `${v.rule_id} · ${v.severity.toUpperCase()}`)}
             <div style="margin-top:6px;font-size:12.5px"><strong>${esc(v.rule_name)}:</strong> ${esc(v.description)}</div>
           </div>`
         )
@@ -371,10 +467,10 @@ async function openCaseDrawer(caseId) {
     if (data.ml_risk) {
       const p = data.ml_risk;
       alertsHtml += `
-        <div class="surface" style="background:#eaf3f5;border-color:rgba(15,76,92,0.25);padding:12px">
-          <div style="display:flex;justify-content:space-between;align-items:center">
+        <div class="surface" style="background:var(--color-card-subtle);border-left:3px solid var(--color-secondary);padding:12px">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
             <strong>Live ML SLA Breach Risk</strong>
-            <span class="pill ${pillClass(p.risk_level)}">${p.risk_level} · ${(p.breach_probability * 100).toFixed(1)}%</span>
+            ${renderPill(p.risk_level, `${p.risk_level} · ${(p.breach_probability * 100).toFixed(1)}%`)}
           </div>
           <div class="muted-sm" style="margin-top:6px">${esc(p.risk_reasons.join("; "))}</div>
           <div style="margin-top:6px;font-size:12.5px"><strong>Action:</strong> ${esc(p.recommended_action)}</div>
@@ -393,7 +489,7 @@ async function openCaseDrawer(caseId) {
             <div class="muted-sm mono" style="margin-top:3px">
               ${esc(ev.timestamp)} · ${esc(ev.department)} (${esc(ev.resource)}) · ${ev.duration_minutes}m · ${fmtEur(ev.event_cost_eur)}
             </div>
-            ${ev.is_rework ? '<div style="margin-top:4px"><span class="pill pill-warn">REWORK EVENT</span></div>' : ""}
+            ${ev.is_rework ? `<div style="margin-top:4px">${renderPill("REWORK", "REWORK EVENT")}</div>` : ""}
           </div>`;
       })
       .join("");
@@ -410,6 +506,7 @@ async function openCaseDrawer(caseId) {
         <div class="timeline">${tlHtml}</div>
       </div>
     `;
+    announce(`Loaded event trace for ${caseId} with ${data.timeline.length} steps.`);
   } catch (err) {
     body.innerHTML = `<p class="muted-sm">Failed to load trace: ${esc(err.message)}</p>`;
   }
@@ -425,9 +522,9 @@ async function loadML(riskFilter = currentRiskFilter) {
 
   const c = risks.risk_counts;
   document.getElementById("risk-summary-bar").innerHTML = `
-    <div class="kpi-tile kpi-brand"><div class="kpi-label">Active In-Flight Loans</div><div class="kpi-val">${risks.total_open_cases}</div></div>
+    <div class="kpi-tile kpi-brand"><div class="kpi-label">Active Open Loans</div><div class="kpi-val">${risks.total_open_cases}</div></div>
     <div class="kpi-tile kpi-alert"><div class="kpi-label">Critical Risk</div><div class="kpi-val">${c.CRITICAL}</div></div>
-    <div class="kpi-tile"><div class="kpi-label">High Risk</div><div class="kpi-val">${c.HIGH}</div></div>
+    <div class="kpi-tile kpi-accent"><div class="kpi-label">High Risk</div><div class="kpi-val">${c.HIGH}</div></div>
     <div class="kpi-tile"><div class="kpi-label">Medium Risk</div><div class="kpi-val">${c.MEDIUM}</div></div>
     <div class="kpi-tile"><div class="kpi-label">Low Risk</div><div class="kpi-val">${c.LOW}</div></div>
   `;
@@ -436,7 +533,13 @@ async function loadML(riskFilter = currentRiskFilter) {
     .map((p) => {
       const pct = (p.breach_probability * 100).toFixed(1);
       const barColor =
-        p.risk_level === "CRITICAL" ? "#b42318" : p.risk_level === "HIGH" ? "#b54708" : p.risk_level === "MEDIUM" ? "#0f4c5c" : "#067647";
+        p.risk_level === "CRITICAL"
+          ? "var(--color-destructive)"
+          : p.risk_level === "HIGH"
+            ? "var(--color-warning)"
+            : p.risk_level === "MEDIUM"
+              ? "var(--color-secondary)"
+              : "var(--color-success)";
       return `
         <tr>
           <td>${caseBtn(p.case_id)}</td>
@@ -444,7 +547,7 @@ async function loadML(riskFilter = currentRiskFilter) {
           <td>${esc(p.current_activity)}</td>
           <td class="num mono">${p.elapsed_hours}h / ${p.sla_target_hours}h<br><span class="muted-sm">${p.elapsed_to_sla_pct}%</span></td>
           <td>
-            <span class="pill ${pillClass(p.risk_level)}">${p.risk_level} · ${pct}%</span>
+            ${renderPill(p.risk_level, `${p.risk_level} · ${pct}%`)}
             <div class="prob-track"><div class="prob-fill" style="width:${pct}%;background:${barColor}"></div></div>
           </td>
           <td>
@@ -495,7 +598,7 @@ async function loadCompliance() {
     <div class="kpi-tile kpi-brand"><div class="kpi-label">Process Fitness</div><div class="kpi-val">${conf.fitness_score_pct}%</div><div class="kpi-foot">${conf.conformant_cases} / ${conf.total_checked_cases} conformant</div></div>
     <div class="kpi-tile kpi-alert"><div class="kpi-label">High-Severity Exposure</div><div class="kpi-val">${fmtEur(conf.high_severity_exposure_eur)}</div><div class="kpi-foot">Missing Manager Approvals</div></div>
     <div class="kpi-tile"><div class="kpi-label">AI Eval Pass Rate</div><div class="kpi-val">${evalRep.overall_pass_rate_pct}%</div><div class="kpi-foot">${evalRep.passed_cases} / ${evalRep.total_cases} EN + SQ + Red-Team</div></div>
-    <div class="kpi-tile"><div class="kpi-label">SQL Injection Block Rate</div><div class="kpi-val">${evalRep.security_block_rate_pct}%</div><div class="kpi-foot">sqlglot AST Guardrail</div></div>
+    <div class="kpi-tile kpi-accent"><div class="kpi-label">SQL Injection Block Rate</div><div class="kpi-val">${evalRep.security_block_rate_pct}%</div><div class="kpi-foot">sqlglot AST Guardrail</div></div>
   `;
 
   const highViolations = conf.violations.filter((v) => v.severity === "high").slice(0, 20);
@@ -528,7 +631,7 @@ async function loadCompliance() {
         <td class="mono">${esc(row.request_id)}</td>
         <td class="mono">${esc(row.detected_language.toUpperCase())}</td>
         <td>${esc(row.intent)}</td>
-        <td><span class="pill ${row.blocked_security_attempt ? "pill-danger" : "pill-ok"}">${row.blocked_security_attempt ? "BLOCKED" : "GROUNDED"}</span></td>
+        <td>${row.blocked_security_attempt ? renderPill("BLOCKED") : renderPill("GROUNDED")}</td>
         <td class="num mono muted-sm">${row.total_latency_ms}ms</td>
       </tr>`
     )
@@ -538,6 +641,10 @@ async function loadCompliance() {
 /* ---------------- Tab 6: SQL Analyst Console ---------------- */
 async function sendCopilotQuestion(question) {
   const box = document.getElementById("chat-messages");
+  const submitBtn = document.getElementById("copilot-submit-btn");
+  submitBtn.disabled = true;
+  submitBtn.setAttribute("aria-busy", "true");
+
   const userDiv = document.createElement("div");
   userDiv.className = "feed-item feed-user";
   userDiv.textContent = question;
@@ -546,7 +653,7 @@ async function sendCopilotQuestion(question) {
 
   const loadingDiv = document.createElement("div");
   loadingDiv.className = "feed-item feed-system";
-  loadingDiv.textContent = "Running AST validation and executing analytical tools...";
+  loadingDiv.textContent = "Validating SQL AST and executing analytical tools...";
   box.appendChild(loadingDiv);
   box.scrollTop = box.scrollHeight;
 
@@ -579,43 +686,90 @@ async function sendCopilotQuestion(question) {
     loadCompliance();
   } catch (err) {
     loadingDiv.textContent = `Query error: ${err.message}`;
+  } finally {
+    submitBtn.disabled = false;
+    submitBtn.removeAttribute("aria-busy");
   }
   box.scrollTop = box.scrollHeight;
 }
 
 /* ---------------- Bootstrap & Event Wiring ---------------- */
 async function refreshAll() {
-  await Promise.all([loadHealth(), loadOverview(), loadMining(), loadCases(), loadML(), loadCompliance()]);
+  const btn = document.getElementById("refresh-all-btn");
+  btn.disabled = true;
+  btn.setAttribute("aria-busy", "true");
+  try {
+    await Promise.all([loadHealth(), loadOverview(), loadMining(), loadCases(), loadML(), loadCompliance()]);
+    announce("Dashboard data refreshed.");
+  } finally {
+    btn.disabled = false;
+    btn.removeAttribute("aria-busy");
+  }
 }
 
 document.addEventListener("DOMContentLoaded", () => {
-  // Navigation tabs
-  document.querySelectorAll(".nav-btn").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      const tab = btn.dataset.tab;
-      document.querySelectorAll(".nav-btn").forEach((b) => b.classList.remove("active"));
-      btn.classList.add("active");
-      document.querySelectorAll(".panel").forEach((p) => p.classList.remove("active"));
-      document.getElementById(`tab-${tab}`).classList.add("active");
-      document.getElementById("page-title").textContent = TAB_TITLES[tab][0];
-      document.getElementById("page-subtitle").textContent = TAB_TITLES[tab][1];
-      if (tab === "mining") renderMermaidDfg();
+  // Restore persisted theme (defaults to Banking Light)
+  const savedTheme = localStorage.getItem("proclens_theme") || "light";
+  if (savedTheme === "dark") applyTheme("dark");
+
+  document.getElementById("theme-toggle-btn").addEventListener("click", () => {
+    applyTheme(isDarkTheme() ? "light" : "dark");
+  });
+
+  // Accessible tab switching + ArrowUp/ArrowDown keyboard navigation
+  const tabs = [...document.querySelectorAll(".nav-btn")];
+  function activateTab(btn) {
+    const tab = btn.dataset.tab;
+    tabs.forEach((b) => {
+      b.classList.remove("active");
+      b.setAttribute("aria-selected", "false");
+    });
+    btn.classList.add("active");
+    btn.setAttribute("aria-selected", "true");
+
+    document.querySelectorAll(".panel").forEach((p) => {
+      p.classList.remove("active");
+      p.hidden = true;
+    });
+    const activePanel = document.getElementById(`tab-${tab}`);
+    activePanel.classList.add("active");
+    activePanel.hidden = false;
+
+    document.getElementById("page-title").textContent = TAB_TITLES[tab][0];
+    document.getElementById("page-subtitle").textContent = TAB_TITLES[tab][1];
+    if (tab === "mining") renderMermaidDfg();
+  }
+
+  tabs.forEach((btn, idx) => {
+    btn.addEventListener("click", () => activateTab(btn));
+    btn.addEventListener("keydown", (e) => {
+      if (e.key === "ArrowDown" || e.key === "ArrowRight") {
+        e.preventDefault();
+        const next = tabs[(idx + 1) % tabs.length];
+        next.focus();
+        activateTab(next);
+      } else if (e.key === "ArrowUp" || e.key === "ArrowLeft") {
+        e.preventDefault();
+        const prev = tabs[(idx - 1 + tabs.length) % tabs.length];
+        prev.focus();
+        activateTab(prev);
+      }
     });
   });
 
-  // Global delegated click handler for Case Trace Drawer links
+  // Global delegated Case Trace Drawer trigger
   document.addEventListener("click", (e) => {
     const link = e.target.closest("[data-open-case]");
     if (link) openCaseDrawer(link.dataset.openCase);
   });
 
   const drawerBackdrop = document.getElementById("case-drawer-backdrop");
-  document.getElementById("close-drawer-btn").addEventListener("click", () => drawerBackdrop.classList.add("hidden"));
+  document.getElementById("close-drawer-btn").addEventListener("click", closeActiveOverlay);
   drawerBackdrop.addEventListener("click", (e) => {
-    if (e.target === drawerBackdrop) drawerBackdrop.classList.add("hidden");
+    if (e.target === drawerBackdrop) closeActiveOverlay();
   });
 
-  // Counterfactual simulator sliders
+  // Counterfactual simulator sliders (debounced)
   ["sim-rework", "sim-risk", "sim-threshold"].forEach((id) => {
     document.getElementById(id).addEventListener("input", () => {
       clearTimeout(simDebounceTimer);
@@ -627,13 +781,21 @@ document.addEventListener("DOMContentLoaded", () => {
   ["filter-branch", "filter-loan-type", "filter-channel", "filter-status"].forEach((id) => {
     document.getElementById(id).addEventListener("change", loadCases);
   });
-  document.getElementById("case-search").addEventListener("input", loadCases);
+  let searchTimer = null;
+  document.getElementById("case-search").addEventListener("input", () => {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(loadCases, 150);
+  });
 
   // ML risk filter segmented control
   document.querySelectorAll("#risk-filter-group .seg-btn").forEach((btn) => {
     btn.addEventListener("click", () => {
-      document.querySelectorAll("#risk-filter-group .seg-btn").forEach((b) => b.classList.remove("active"));
+      document.querySelectorAll("#risk-filter-group .seg-btn").forEach((b) => {
+        b.classList.remove("active");
+        b.setAttribute("aria-pressed", "false");
+      });
       btn.classList.add("active");
+      btn.setAttribute("aria-pressed", "true");
       loadML(btn.dataset.risk);
     });
   });
@@ -653,23 +815,33 @@ document.addEventListener("DOMContentLoaded", () => {
 
   document.getElementById("refresh-all-btn").addEventListener("click", refreshAll);
 
-  // Upload modal
+  // Accessible Upload Modal
   const modal = document.getElementById("upload-modal");
-  const toggleModal = (show) => modal.classList.toggle("hidden", !show);
-  document.getElementById("open-upload-btn").addEventListener("click", () => toggleModal(true));
-  document.getElementById("close-upload-btn").addEventListener("click", () => toggleModal(false));
-  document.getElementById("cancel-upload-btn").addEventListener("click", () => toggleModal(false));
+  const modalDialog = modal.querySelector('[role="dialog"]');
+  document.getElementById("open-upload-btn").addEventListener("click", () => openOverlay(modal, modalDialog));
+  document.getElementById("close-upload-btn").addEventListener("click", closeActiveOverlay);
+  document.getElementById("cancel-upload-btn").addEventListener("click", closeActiveOverlay);
+  modal.addEventListener("click", (e) => {
+    if (e.target === modal) closeActiveOverlay();
+  });
 
   document.getElementById("submit-upload-btn").addEventListener("click", async () => {
     const fileInput = document.getElementById("event-file-input");
     const statusEl = document.getElementById("upload-status");
+    const submitBtn = document.getElementById("submit-upload-btn");
     const processName = document.getElementById("process-name-input").value.trim() || "Uploaded Event Log";
+
     if (!fileInput.files || !fileInput.files.length) {
-      statusEl.textContent = "Select a .csv or .xes file first.";
+      statusEl.textContent = "Please choose a .csv or .xes file first.";
+      fileInput.focus();
       return;
     }
+
     const file = fileInput.files[0];
+    submitBtn.disabled = true;
+    submitBtn.setAttribute("aria-busy", "true");
     statusEl.textContent = `Ingesting ${file.name}...`;
+
     try {
       const content = await file.text();
       const res = await fetchJSON("/api/upload/event-log", {
@@ -679,9 +851,12 @@ document.addEventListener("DOMContentLoaded", () => {
       });
       statusEl.textContent = `Ingested ${res.cases_ingested} cases (${res.events_ingested} events).`;
       await refreshAll();
-      setTimeout(() => toggleModal(false), 800);
+      setTimeout(closeActiveOverlay, 700);
     } catch (err) {
-      statusEl.textContent = `Failed: ${err.message}`;
+      statusEl.textContent = `Upload failed: ${err.message}`;
+    } finally {
+      submitBtn.disabled = false;
+      submitBtn.removeAttribute("aria-busy");
     }
   });
 
