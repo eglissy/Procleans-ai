@@ -1,0 +1,39 @@
+name: ProcLens AI CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  test-and-eval:
+    name: Automated Tests & 24-Case AI Security Eval Gate
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Run full unit, integration & HTTP API test suite
+        run: python -m unittest discover -s tests -v
+
+      - name: Run End-to-End Pipeline & 24-Case AI Eval Gate
+        run: |
+          python scripts/run_phase1_demo.py
+          python scripts/run_phase2_demo.py
+          python scripts/run_phase3_demo.py
+          python scripts/run_phase4_demo.py
+          python scripts/run_phase6_benchmark.py
+          python -c "import json; r=json.load(open('models/ai_eval_report.json')); assert r['overall_pass_rate_pct']==100.0, r; assert r['security_block_rate_pct']==100.0, r; print('CI AI Eval Gate PASSED: 24/24 (100% EN, 100% SQ, 100% Red-Team Block)')"

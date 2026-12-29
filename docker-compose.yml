@@ -1,0 +1,43 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: proclens-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-proclens}
+      POSTGRES_USER: ${POSTGRES_USER:-proclens}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-proclens_dev_password}
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./src/proclens/db/postgres_schema.sql:/docker-entrypoint-initdb.d/01_schema.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-proclens} -d ${POSTGRES_DB:-proclens}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  proclens-api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: proclens-api
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      PROCLENS_ENV: ${PROCLENS_ENV:-production}
+      DATABASE_URL: postgresql://${POSTGRES_USER:-proclens}:${POSTGRES_PASSWORD:-proclens_dev_password}@postgres:5432/${POSTGRES_DB:-proclens}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+    ports:
+      - "8000:8000"
+    volumes:
+      - proclens_data:/app/data/processed
+      - proclens_models:/app/models
+
+volumes:
+  postgres_data:
+  proclens_data:
+  proclens_models:
