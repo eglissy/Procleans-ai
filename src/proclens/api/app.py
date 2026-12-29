@@ -123,7 +123,7 @@ def create_app(
         index_file = WEB_DIR / "index.html"
         if not index_file.exists():
             raise HTTPException(status_code=404, detail="Web dashboard not found.")
-        return FileResponse(index_file)
+        return FileResponse(index_file, headers={"Cache-Control": "no-cache"})
 
     @application.get("/api/health", tags=["System"])
     def health_check() -> dict[str, Any]:
